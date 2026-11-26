@@ -26,3 +26,18 @@ secrets/
 
 # Claude Code keeps helper checkouts here; they are not part of the project.
 .claude/
+
+# Working notes, design documents and agent instructions are kept on the owner's Mac, not published.
+# The old top-level places are listed too, so a file written there by habit is never committed.
+/notes/
+/CLAUDE.md
+/AGENTS.md
+/GEMINI.md
+/OWNER-DECISIONS.md
+/DESIGN.md
+/SPATIAL.md
+/FEATURES.md
+/PLAN.md
+/INTEGRATIONS.md
+/codex/
+/docs/
