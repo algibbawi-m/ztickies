@@ -1,0 +1,157 @@
+name: Ztickies
+options:
+  minimumXcodeGenVersion: 2.46.0
+  deploymentTarget:
+    macOS: "26.0"
+settings:
+  base:
+    ARCHS: arm64
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    MACOSX_DEPLOYMENT_TARGET: "26.0"
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    DEVELOPMENT_TEAM: ""
+packages:
+  ZtickiesCore:
+    path: Packages/ZtickiesCore
+  KeyboardShortcuts:
+    url: https://github.com/sindresorhus/KeyboardShortcuts
+    exactVersion: 3.1.0
+  # Runs the built-in Parakeet voice model (owner's yes, Nov 17, v2). Exactly this version: a new one needs
+  # the owner's yes and a network review (scripts/test.sh checks the pin). Every trait off: no text
+  # normaliser (a prebuilt Rust library), no text-to-speech, no speaker diarisation in the app.
+  FluidAudio:
+    url: https://github.com/FluidInference/FluidAudio
+    exactVersion: 0.18.3
+    traits: []
+targets:
+  Ztickies:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+        excludes:
+          - "**/.gitkeep"
+          - Resources/Info.plist
+          - Resources/Ztickies.entitlements
+    info:
+      path: App/Resources/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        LSUIElement: true
+        NSHighResolutionCapable: true
+        NSMicrophoneUsageDescription: Ztickies listens only while you dictate. Your speech becomes text on this Mac.
+        NSRemindersFullAccessUsageDescription: Ztickies adds the reminder and reads nothing else.
+    entitlements:
+      path: App/Resources/Ztickies.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.files.user-selected.read-write: true
+        # Dictation: the microphone, asked the first time someone dictates. No network entitlement, ever.
+        com.apple.security.device.audio-input: true
+        # EventKit uses the calendars sandbox entitlement for Reminders access.
+        com.apple.security.personal-information.calendars: true
+    settings:
+      base:
+        PRODUCT_NAME: Ztickies
+        # One place for the bundle ID, so a test can override APP_BUNDLE_ID alone. Overriding
+        # PRODUCT_BUNDLE_IDENTIFIER on the command line would also reach the package targets.
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        ENABLE_APP_SANDBOX: YES
+        ENABLE_HARDENED_RUNTIME: YES
+        GENERATE_INFOPLIST_FILE: NO
+        SWIFT_OBJC_BRIDGING_HEADER: TypingService/TypingServiceProtocol.h
+        # The pictures are made by scripts/icon.sh from App/Theme/Mark.swift.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # No App Intents in M0; do not run their metadata extractor.
+        LM_SKIP_METADATA_EXTRACTION: YES
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: 1
+      # Each build moves only its own pair (the old app's container and folder -> the new ones), so the
+      # Debug build never takes the Release notes. scripts/migration-plist.sh reads only these four.
+      # DATA_FOLDER must be the folder FileLayout.swift opens for that build.
+      configs:
+        Debug:
+          APP_BUNDLE_ID: org.ztickies.app.dev
+          OLD_BUNDLE_ID: org.zickies.app.dev
+          DATA_FOLDER: Ztickies-Dev
+          OLD_DATA_FOLDER: Zickies-Dev
+        Release:
+          # The recordings and experimental voice model manifest are for Debug checks only.
+          EXCLUDED_SOURCE_FILE_NAMES: "dictation-check*.m4a parakeet-ultra.manifest"
+          # The linker debug map includes absolute paths on the build Mac. Strip it from the shipped binary.
+          DEPLOYMENT_POSTPROCESSING: YES
+          STRIP_INSTALLED_PRODUCT: YES
+          STRIP_STYLE: debugging
+          # Xcode adds get-task-allow (a debugger may attach) to an ad hoc signed build by itself. The shipped
+          # app must not carry it; scripts/release.sh fails if it does. Debug keeps it for the debugger.
+          CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+          APP_BUNDLE_ID: org.ztickies.app
+          OLD_BUNDLE_ID: org.zickies.app
+          DATA_FOLDER: Ztickies
+          OLD_DATA_FOLDER: Zickies
+    # macOS reads container-migration.plist once, when it first makes the new container, and moves the
+    # old notes folder and settings file into it before the app runs. No dependency analysis: a changed
+    # setting must never leave an old plist in the bundle.
+    postCompileScripts:
+      - name: Container migration plist
+        script: '"$SRCROOT/scripts/migration-plist.sh"'
+        inputFiles:
+          - $(SRCROOT)/scripts/migration-plist.sh
+          - $(SRCROOT)/Packages/ZtickiesCore/Sources/ZtickiesCore/Store/FileLayout.swift
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/container-migration.plist
+        basedOnDependencyAnalysis: false
+      # Copies the built-in voice model (Models/, fetched by scripts/fetch-model.sh) into Resources. It runs
+      # every build so a changed or removed model is never missed; rsync makes an unchanged model cost almost
+      # nothing. Without the model a Debug build warns and a Release build fails.
+      - name: Bundle voice model
+        script: '"$SRCROOT/scripts/bundle-model.sh"'
+        basedOnDependencyAnalysis: false
+    dependencies:
+      - package: ZtickiesCore
+      - package: KeyboardShortcuts
+      - package: FluidAudio
+      - target: ZtickiesTyping
+        embed: true
+        codeSign: true
+  ZtickiesTyping:
+    type: xpc-service
+    platform: macOS
+    sources:
+      - path: TypingService
+        excludes:
+          - Info.plist
+    info:
+      path: TypingService/Info.plist
+      properties:
+        CFBundleDisplayName: Ztickies Typing
+        XPCService:
+          ServiceType: Application
+    settings:
+      base:
+        # Accessibility queries across apps are incompatible with App Sandbox.
+        # This private helper has no networking or access to the app’s notes.
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+        CLANG_ENABLE_OBJC_ARC: YES
+        OTHER_LDFLAGS: -framework Foundation -framework AppKit -framework ApplicationServices -framework Carbon
+      configs:
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: org.ztickies.app.dev.typing
+        Release:
+          PRODUCT_BUNDLE_IDENTIFIER: org.ztickies.app.typing
+schemes:
+  Ztickies:
+    build:
+      targets:
+        Ztickies: all
+    run:
+      config: Debug
+    archive:
+      config: Release

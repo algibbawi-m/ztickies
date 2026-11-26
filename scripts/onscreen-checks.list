@@ -1,0 +1,45 @@
+# One on-screen check per line: <name> <flag> <value> [<flag> <value> ...]. Run them with scripts/checks.sh.
+formatting -ZtickiesDictationCheck YES -ZtickiesCheckOnlySpokenFormatting YES
+dictation -ZtickiesDictationCheck YES
+dictation-search -ZtickiesFieldDictationCheck search
+dictation-new-board -ZtickiesFieldDictationCheck new-board
+dictation-rename-board -ZtickiesFieldDictationCheck rename-board
+dictation-link -ZtickiesFieldDictationCheck link
+dictation-reminder -ZtickiesFieldDictationCheck reminder
+dictation-find -ZtickiesFieldDictationCheck find
+dictation-replace -ZtickiesFieldDictationCheck replace
+dictation-board-note -ZtickiesFieldDictationCheck board-note
+dictation-floating-note -ZtickiesFieldDictationCheck floating-note
+typing-helper -ZtickiesTypingServiceCheck probe
+spread-reopen -ZtickiesSpreadCheck 12 -ZtickiesSpreadCheckReopen YES
+spread-switch -ZtickiesSpreadCheck 12 -ZtickiesSpreadCheckSwitch YES
+editor-components -ZtickiesEditorCheck components
+editor-regression -ZtickiesEditorCheck regression
+editor-auto -ZtickiesEditorCheck auto
+editor-reopen -ZtickiesEditorCheck reopen
+editor-lists -ZtickiesEditorCheck lists
+editor-focusbench -ZtickiesEditorCheck focusbench
+ink -ZtickiesInkCheck YES
+card -ZtickiesCardCheck YES
+keep-on-screen -ZtickiesKeepOnScreenCheck YES
+keep-on-screen-restart -ZtickiesKeepOnScreenCheck restart
+keep-on-screen-question -ZtickiesKeepOnScreenCheck question
+tear-off -ZtickiesDragCheck 2 -ZtickiesTearOffFixture YES
+free-placement -ZtickiesDragCheck 2 -ZtickiesFreePlacementFixture YES
+new-sticky -ZtickiesDragCheck 2 -ZtickiesNewStickyFixture YES
+drag-6 -ZtickiesDragCheck 6
+drag-120 -ZtickiesDragCheck 120
+drag-120-reduced -ZtickiesDragCheck 120 -ZtickiesDragCheckReduced YES
+keys -ZtickiesKeysCheck YES
+find -ZtickiesFindCheck YES
+boards -ZtickiesBoardsCheck YES
+done -ZtickiesDoneCheck YES
+reminders -ZtickiesRemindersCheck YES
+peek-notes -ZtickiesPeekCheck notes
+peek-empty -ZtickiesPeekCheck empty
+settings -ZtickiesSettingsCheck YES
+safety -ZtickiesSafetyCheck YES
+tutorial -ZtickiesTutorialCheck YES
+hard -ZtickiesHardCheck YES
+colours -ZtickiesColoursCheck YES
+keep-on-screen-spaces -ZtickiesKeepOnScreenCheck spaces

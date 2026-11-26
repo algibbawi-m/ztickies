@@ -1,0 +1,28 @@
+.DS_Store
+.build/
+.swiftpm/
+.tools/
+build/
+dist/
+# The built-in voice model is fetched by scripts/fetch-model.sh, never committed (over GitHub's file limit).
+/Models/
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+*.xcuserstate
+
+# Local credentials and signing material never belong in git.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.cer
+*.mobileprovision
+*.provisionprofile
+secrets/
+
+# Claude Code keeps helper checkouts here; they are not part of the project.
+.claude/
