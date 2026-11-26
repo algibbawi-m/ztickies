@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="site/icon.png" width="128" height="128" alt="Ztickies app icon">
+  <img src="site/icon.png" width="96" height="96" alt="Ztickies app icon">
 </p>
 
 <h1 align="center">Ztickies</h1>
@@ -7,13 +7,16 @@
 <p align="center">Catch the thought before it slips away.<br>Sticky notes for your Mac. Free, open source and offline.</p>
 
 <p align="center">
-  <a href="https://algibbawi-m.github.io/ztickies/"><img src="site/videos/overview-poster.jpg" alt="Watch the Ztickies overview video" width="720"></a>
+  <a href="https://algibbawi-m.github.io/ztickies/"><img src=".github/readme-board.jpg" alt="The Ztickies board with five stickies, dropped down from the top of a Mac screen" width="820"></a>
 </p>
 
+<h3 align="center"><a href="https://github.com/algibbawi-m/ztickies/releases/latest/download/Ztickies.dmg">Download for Mac</a></h3>
+
 <p align="center">
-  <a href="https://github.com/algibbawi-m/ztickies/releases/latest"><b>Download Ztickies for Mac</b></a><br>
-  macOS 26 or later · Apple silicon
+  macOS 26 or later · Apple silicon · <a href="https://github.com/algibbawi-m/ztickies/releases/latest">Latest release</a> · <a href="https://algibbawi-m.github.io/ztickies/">Watch the video</a>
 </p>
+
+<p align="center"><b>First launch:</b> your Mac asks you to confirm once. Open System Settings, then Privacy &amp; Security, and click <b>Open Anyway</b>. <a href="#install">All the steps</a>.</p>
 
 Ztickies keeps your sticky notes at the top of your screen, out of the way until you need them. Rest the pointer at the top middle, or tap Control twice, and they come down. Write one, or just say it, then get back to work.
 
