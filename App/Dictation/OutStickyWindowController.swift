@@ -3,7 +3,7 @@ import Observation
 import SwiftUI
 import ZtickiesCore
 
-/// Passive until a deliberate click opens the native text editor. A margin or footer press is
+/// Passive until a deliberate action opens the native text editor. A margin or footer press is
 /// routed by the controller without giving the panel keyboard focus.
 @MainActor
 final class OutStickyPanel: OverlayPanel {

@@ -211,6 +211,8 @@ enum SettingsCheck {
             // 5. The new-sticky shortcut's action, with Loose paper off and a chosen colour.
             Preferences.loosePaper = .off
             Preferences.defaultColor = .mint
+            coordinator.toggleSpread()
+            guard await wait({ coordinator.phase == .spread }) else { throw CheckError.failed("the board did not open") }
             coordinator.newSticky()
             guard await wait({ coordinator.checkSpreadModel?.focus?.isAnimating == false && coordinator.phase == .focus }) else {
                 throw CheckError.failed("the new-sticky action did not open a sticky: \(coordinator.phase)")
@@ -239,7 +241,7 @@ enum SettingsCheck {
             try check(model.focus?.isNew == true && model.cards.count == 5, "a second blank sticky opens in the open spread")
             try await escapeFocus()
             try check(model.cards.count == 4 && (try disk().notes.count) == 4, "left blank, it is gone")
-            report("PASS the new-sticky action opens a blank sticky\(keyboard ? " with the keyboard" : ""), from closed and in the open spread")
+            report("PASS the new-sticky action opens a blank sticky\(keyboard ? " with the keyboard" : "") in the open spread")
 
             // 6. The paste shortcut's action, on a clipboard of the check's own.
             let board = NSPasteboard(name: NSPasteboard.Name("org.ztickies.check.\(UUID().uuidString)"))

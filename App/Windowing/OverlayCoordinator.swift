@@ -8,6 +8,7 @@ final class OverlayCoordinator: NSObject {
     var onShow: (() -> Void)?
     /// A dirty floating editor must finish before a board editor can take the same note.
     var finishFloatingEditor: (() -> Bool)?
+    var onNewFloatingSticky: ((CGPoint, NSScreen) -> Void)?
     var floatingRecognitionInFlight: (() -> Bool)?
     /// At quit, a running dictation ends as at sleep and saves its words so far. False: that save failed.
     var endDictationForTermination: (() -> Bool)?
@@ -366,8 +367,18 @@ final class OverlayCoordinator: NSObject {
         applyState()
     }
 
-    /// The new-sticky shortcut: the spread opens with a blank sticky ready to type in.
-    func newSticky() { open(.new) }
+    /// A blank sticky ready to type in, on the open board or at the pointer.
+    func newSticky() {
+        if isBoardOpen {
+            open(.new)
+            return
+        }
+        let pointer = NSEvent.mouseLocation
+        guard drafts != nil, let screen = ScreenResolver.pointerScreen(at: pointer),
+              mayShow(on: ScreenResolver.id(of: screen)) else { return }
+        if phase != .idle { close() }
+        onNewFloatingSticky?(pointer, screen)
+    }
 
     /// The paste shortcut: what the clipboard holds becomes a new sticky, shown open in the spread.
     /// Nothing to paste: the Mac's alert sound, and nothing else changes.
@@ -602,6 +613,21 @@ final class OverlayCoordinator: NSObject {
     func dictatedNote(_ id: UUID) -> Note? {
         guard let note = drafts?.note(id), note.details.doneAt == nil else { return nil }
         return note
+    }
+
+    func newFloatingDraft() -> Note? {
+        do {
+            return try drafts?.newNote(color: Preferences.newColor, board: boardNavigation?.destination ?? NoteBoard.mainID)
+        } catch { NSApp.presentError(error); return nil }
+    }
+
+    /// An unwritten floating draft has no saved record to keep.
+    func discardBlankFloatingDraft(_ id: UUID) {
+        guard let drafts, drafts.isUnsaved(id), drafts.isBlank(id) else { return }
+        do {
+            try drafts.discard(id)
+            spread.forgetDocument(id)
+        } catch { NSApp.presentError(error) }
     }
 
     func floatingDocument(_ id: UUID) -> EditorDocument? {

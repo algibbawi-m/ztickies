@@ -647,19 +647,11 @@
   }
 
   /* ---------- Motion. The finished state is the default; ".play:not(.aN)" is a step's start ---------- */
-  /* 1. New sticky: the window shows before the board opens, then the board covers it */
-  .s1 .win { opacity: 0; transition: opacity .3s ease; }
-  .s1.play:not(.a2) .win { opacity: 1; }
+  /* 1. New sticky: the board is already open */
   .s1 .keys { transition: opacity .25s ease, transform .3s ease; }
-  .s1 .frost { transition: opacity .3s ease-out; }
-  .s1 .shoe { transition: transform .38s cubic-bezier(.3, 1.2, .5, 1), opacity .2s ease; }
-  .s1 .card { transition: transform .46s cubic-bezier(.2, .75, .25, 1) var(--d, 0s), opacity .12s linear var(--d, 0s); }
   .s1 .dim { transition: opacity .25s ease; }
   .s1 .lift { transition: transform .42s cubic-bezier(.2, .8, .25, 1), opacity .18s ease; }
   .s1.play:not(.a1) .keys { opacity: 0; transform: translate(-50%, 1.5cqw); }
-  .s1.play:not(.a2) .frost { opacity: 0; }
-  .s1.play:not(.a2) .shoe { opacity: 0; transform: translate(-50%, -2.4cqw) scale(.35); }
-  .s1.play:not(.a3) .card { opacity: 0; transform: translate(var(--fx, 0px), var(--fy, 0px)) scale(.28); }
   .s1.play:not(.a4) .dim { opacity: 0; }
   .s1.play:not(.a4) .lift { opacity: 0; transform: translate(var(--fx, 0px), var(--fy, 0px)) scale(.28); }
 
@@ -838,13 +830,9 @@
           <div class="screen" id="ill">
             <div class="scenes" aria-hidden="true">
 
-              <!-- 1. New sticky: the board opens with a fresh sticky ready -->
+              <!-- 1. New sticky: typing on the board -->
               <div class="scene s1 on" data-step="0">
                 <div class="menubar"><span class="mb-l"><b>Mail</b><span>File</span><span>Edit</span><span>View</span></span><span>Tue 9:41</span></div>
-                <div class="win pos" style="--x:8;--y:7;--ww:52;--wh:40;--nx:5;--ny:10;--nww:72;--nwh:50">
-                  <div class="win-bar"><s></s><s></s><s></s><span>Inbox</span></div>
-                  <div class="win-body"><p class="from">Maya Okafor</p><p class="subj">Saturday plans</p><p>The market opens at nine. Bring bags, and something for the picnic after.</p></div>
-                </div>
                 <div class="frost"></div>
                 <div class="paper card pos" data-to="shoe" style="--x:13;--y:11.5;--nx:5;--ny:18;--w:17;--nw:28;--r:-1.6deg;--c:var(--rose);--d:0s"><b>Garden</b><span class="ck done"><svg><use href="#i-checked"/></svg>water roses</span><span class="ck"><svg><use href="#i-ring"/></svg>repot the basil</span><span class="ck"><svg><use href="#i-ring"/></svg>fix the gate</span></div>
                 <div class="paper card pos" data-to="shoe" style="--x:32;--y:11.5;--nx:36;--ny:18;--w:17;--nw:28;--r:1.2deg;--c:var(--sky);--d:.06s"><b>Groceries</b><span class="ck done"><svg><use href="#i-checked"/></svg>milk</span><span class="ck"><svg><use href="#i-ring"/></svg>coffee</span><span class="tag">#home</span></div>
@@ -919,7 +907,7 @@
         <div class="copies" aria-live="polite">
           <div class="copy-step" data-copy="0">
             <h3>It’s easy.</h3>
-            <p>Press <span class="combo"><span class="vh">Control Option N</span><span aria-hidden="true"><kbd>Control</kbd> <kbd>Option</kbd> <kbd>N</kbd></span></span> in any app, and a fresh sticky is ready for your words. <span class="combo">Press <kbd>Esc</kbd></span> when you’re done. Add as many as you want.</p>
+            <p>Press <span class="combo"><span class="vh">Control Option N</span><span aria-hidden="true"><kbd>Control</kbd> <kbd>Option</kbd> <kbd>N</kbd></span></span> and start typing. With the board closed, the sticky opens at your pointer. With the board open, it opens on the board. <span class="combo">Press <kbd>Esc</kbd></span> to finish editing.</p>
           </div>
           <div class="copy-step" data-copy="1" hidden>
             <h3>Keep it or put it away.</h3>
@@ -1133,8 +1121,6 @@
       t.textContent = '';
       at(200, add(s, 'a1'));
       press(s, 0, 360, 900); press(s, 1, 440, 900); press(s, 2, 540, 760);
-      at(820, add(s, 'a2'));
-      at(1040, add(s, 'a3'));
       at(1700, add(s, 'a4'));
       for (let n = 1; n <= full.length; n++) at(2150 + n * 42, () => { t.textContent = full.slice(0, n); });
     },

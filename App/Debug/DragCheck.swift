@@ -56,6 +56,7 @@ enum DragCheck {
                 let run = Run(coordinator: coordinator, store: store)
                 if newStickyRequested {
                     try await run.newSticky()
+                    try await run.floatingNewSticky(out)
                 } else if freePlacementRequested {
                     try await run.freePlacement(out)
                 } else if tearOffRequested {
@@ -185,6 +186,52 @@ enum DragCheck {
             }
             try check(original.compactMap(frame) == existing, "pasting a new sticky from Focus moved an existing sticky")
             report("PASS existing stickies keep the same screen frames while creating, saving, discarding and pasting a sticky")
+        }
+
+        func floatingNewSticky(_ out: OutStickyController) async throws {
+            coordinator.close()
+            try check(coordinator.phase == .idle, "the board starts closed")
+            let original = Set(store.notes.keys)
+            for write in [false, true] {
+                let pointer = NSEvent.mouseLocation
+                guard let screen = ScreenResolver.pointerScreen(at: pointer) else {
+                    throw CheckError.failed("no screen at the pointer")
+                }
+                coordinator.newSticky()
+                try check(!coordinator.isBoardOpen, "New Sticky reopened the board")
+                guard let sticky = out.checkStickies.last, let id = sticky.note,
+                      let model = out.checkModel(sticky.id), let panel = out.checkPanel(sticky.id),
+                      let editor = out.checkEditor else { throw CheckError.failed("no floating sticky editor") }
+                let placement = OutStickyGeometry.birth(tip: pointer, screen: screen.frame, visible: screen.visibleFrame,
+                                                        topInset: ScreenResolver.topInset(of: screen),
+                                                        metrics: Theme.outStickyMetrics)
+                try check(model.placement == placement, "the floating sticky uses the dictation position at the pointer")
+                guard await wait({ panel.isKeyWindow && panel.firstResponder === editor }) else {
+                    throw CheckError.failed("the floating sticky did not take the keyboard")
+                }
+                try check(editor.string.isEmpty && editor.selectedRange() == NSRange(location: 0, length: 0),
+                          "the blank floating sticky has its caret at the start")
+                if write {
+                    sendKey("x", code: 7, to: panel)
+                    try check(editor.string == "x", "typed text goes straight to the floating sticky")
+                }
+                sendKey("\u{1B}", code: 53, to: panel)
+                try check(out.checkEditor == nil && !panel.isKeyWindow, "Escape returned the keyboard")
+                let saved = try disk()
+                if write {
+                    try check(saved.notes[id]?.plainText == "x", "typed text survived reopening the store")
+                    try check(out.checkStickies.contains { $0.note == id }, "Escape leaves a written sticky on screen")
+                    out.putAwayAll()
+                    coordinator.toggleSpread()
+                    guard await wait({ coordinator.phase == .spread && self.ids().contains(id.uuidString) }) else {
+                        throw CheckError.failed("the typed sticky did not appear on the board")
+                    }
+                } else {
+                    try check(Set(saved.notes.keys) == original && out.checkStickies.isEmpty,
+                              "leaving a blank sticky leaves no note or window")
+                }
+            }
+            report("PASS the closed-board shortcut opens a floating editor at the pointer, discards a blank sticky and saves typed text to the board")
         }
 
         /// The middle of the gap after card `index`, on screen: half-way to the next card in its row, or as far past
@@ -577,6 +624,11 @@ enum DragCheck {
         }
 
         func key(_ text: String, flags: NSEvent.ModifierFlags, code: UInt16, type: NSEvent.EventType = .keyDown) {
+            sendKey(text, code: code, to: panel, flags: flags, type: type)
+        }
+
+        private func sendKey(_ text: String, code: UInt16, to panel: NSWindow, flags: NSEvent.ModifierFlags = [],
+                             type: NSEvent.EventType = .keyDown) {
             guard let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags,
                                                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
                                                context: nil, characters: text, charactersIgnoringModifiers: text,

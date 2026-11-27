@@ -106,6 +106,9 @@ final class OutStickyController: NSObject {
             return finishEditing(yieldKeyboard: false)
         }
         coordinator?.floatingRecognitionInFlight = { [weak self] in self?.caretRecognitionInFlight?() == true }
+        coordinator?.onNewFloatingSticky = { [weak self] point, screen in
+            self?.makeNewSticky(at: point, on: screen)
+        }
         coordinator?.onKeepOnScreen = { [weak self] note, anchor, screen in
             self?.bringOut(note, from: anchor, on: screen)
         }
@@ -142,8 +145,9 @@ final class OutStickyController: NSObject {
         refreshFromMouse()
     }
 
+    @discardableResult
     private func bringOut(_ note: Note, at placement: OutStickyGeometry.Placement, on screen: NSScreen,
-                          movingNear anchor: KeepOnScreenAnchor? = nil) {
+                          movingNear anchor: KeepOnScreenAnchor? = nil) -> ID {
         let result = rule.bringOut(note: note.id, on: ScreenResolver.id(of: screen))
         if windows[result.id] == nil {
             let model = OutStickyModel(id: result.id, phase: .staying, session: nil,
@@ -165,6 +169,24 @@ final class OutStickyController: NSObject {
         }
         perform(result.actions, moveTo: anchor)
         reportKeptPaper(result.id)
+        return result.id
+    }
+
+    /// The shortcut counts as an intentional edit, so the paper starts out with its editor open.
+    private func makeNewSticky(at point: CGPoint, on screen: NSScreen) {
+        guard let coordinator, finishEditing(), let note = coordinator.newFloatingDraft() else { return }
+        finishFlights()
+        let id = bringOut(note, at: Self.birthPlacement(at: point, on: screen), on: screen)
+        edit(id, at: nil)
+        if editingID != id {
+            coordinator.discardBlankFloatingDraft(note.id)
+            noteChanged(note.id)
+        }
+    }
+
+    private static func birthPlacement(at tip: CGPoint, on screen: NSScreen) -> OutStickyGeometry.Placement {
+        OutStickyGeometry.birth(tip: tip, screen: screen.frame, visible: screen.visibleFrame,
+                                topInset: ScreenResolver.topInset(of: screen), metrics: Theme.outStickyMetrics)
     }
 
     /// Where a staying sticky's paper is, for the open board's picture of it (visual pass block 5). The board's
@@ -275,9 +297,7 @@ final class OutStickyController: NSObject {
         }
         let (id, first) = rule.arrive(on: ScreenResolver.id(of: screen))
         perform(first)
-        let metrics = Theme.outStickyMetrics
-        let placement = OutStickyGeometry.birth(tip: tip, screen: screen.frame, visible: screen.visibleFrame,
-                                                topInset: ScreenResolver.topInset(of: screen), metrics: metrics)
+        let placement = Self.birthPlacement(at: tip, on: screen)
         let model = OutStickyModel(id: id, session: session, colorIndex: session.colorIndex, tilt: session.tilt,
                                    placement: placement)
         let window = makeWindow(model, visible: screen.visibleFrame, scope: .allSpaces)
@@ -585,6 +605,7 @@ final class OutStickyController: NSObject {
         editingWindow = nil
         if let sheet = window.panel.attachedSheet { window.panel.endSheet(sheet, returnCode: .cancel) }
         window.closeEditor(yieldKeyboard: yieldKeyboard)
+        coordinator?.discardBlankFloatingDraft(document.id)
         updateWatches()
         noteChanged(document.id)
         return true

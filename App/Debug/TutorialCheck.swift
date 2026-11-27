@@ -195,8 +195,9 @@ enum TutorialCheck {
         coordinator.toggleSpread()
         try await until({ coordinator.phase == .spread }, "the spread did not open")
         try check(model.guide.current == .make, "opening the spread ticked a step that waits for a new sticky")
-        try check(model.text(.make) == "Press ⌃⌥N to make a sticky" && model.hint?.contains("⌘N") == true,
-                  "the make step does not teach the configured global shortcut and the board shortcut")
+        try check(model.text(.make) == "Press ⌃⌥N to make a sticky on the board"
+                  && model.hint?.contains("⌘N") == true && model.hint?.contains("at your pointer") == true,
+                  "the make step describes the board shortcut and where the global shortcut puts a sticky")
         try check(model.showsBackdropControls && coordinator.checkSpreadModel?.backdropPreview == BoardBackdropAppearance(),
                   "the board does not start its tutorial preview with the original backdrop")
         let saved = BoardBackdropAppearance.saved
@@ -384,7 +385,9 @@ enum TutorialCheck {
                   "the replay's opening announcement does not say the extras are below: \(tutorial.checkLastAnnouncement ?? "nothing")")
         report("PASS a replay starts with the four extras unticked under the steps, and VoiceOver hears so")
 
-        // The new-sticky shortcut does the first two steps at once.
+        // The exercise opens the board before making its practice sticky.
+        coordinator.toggleSpread()
+        try await until({ coordinator.phase == .spread }, "the practice board did not open")
         coordinator.newSticky()
         try await until({ coordinator.phase == .focus && coordinator.checkEditor != nil }, "the new sticky did not open")
         try check(model.guide.current == .write, "the new-sticky shortcut did not bring the tutorial to step 3")
@@ -399,6 +402,8 @@ enum TutorialCheck {
         try check(store.notes.count == count + 1, "the practice sticky was not saved before the end: \(store.notes.count) stickies")
 
         // A new sticky for an extra must not take the practice sticky's place in the replay cleanup.
+        coordinator.toggleSpread()
+        try await until({ coordinator.phase == .spread }, "the board for the extra did not open")
         coordinator.newSticky()
         try await until({ coordinator.phase == .focus && coordinator.checkEditor != nil }, "the extra's sticky did not open")
         guard let extra = tutorial.focused, let extraEditor = coordinator.checkEditor else { throw Failure("no extra sticky") }
@@ -426,6 +431,8 @@ enum TutorialCheck {
         coordinator.startTutorial(replay: true)
         guard let model = tutorial.model else { throw Failure("the tutorial did not start a third time") }
         let count = store.notes.count
+        coordinator.toggleSpread()
+        try await until({ coordinator.phase == .spread }, "the practice board did not open")
         coordinator.newSticky()
         try await until({ coordinator.phase == .focus && coordinator.checkEditor != nil }, "the new sticky did not open")
         coordinator.checkEscape()

@@ -106,7 +106,8 @@ final class TutorialModel {
                          : "Turn on Open on hover in Settings"
         case .make:
             if guide.current == .make, guide.surface == .peek { return "Click the peek to open the full board" }
-            return "Press \(newStickyKeys) to make a sticky"
+            if guide.current == .make, guide.surface == .none { return "Open the board to make a practice sticky" }
+            return "Press \(newStickyKeys) to make a sticky on the board"
         case .write: return "Write something, then press Esc"
         case .putAway: return "Press Esc to put the stickies away"
         case .dictate:
@@ -126,9 +127,11 @@ final class TutorialModel {
             return hover && !guide.reachesByShortcut ? "You’ll see a quick look at your stickies with a + button." : openingShortcuts
         case .make:
             switch guide.surface {
-            case .peek: return "Then press \(newStickyKeys) to make a sticky."
+            case .peek: return "Then press \(newStickyKeys) to make a sticky on the board."
             case .none: return closedHint
-            case .spread: return newShortcut == nil ? "You can also click + on the board." : "⌘N also works while the board is open."
+            case .spread:
+                return newShortcut == nil ? "You can also click + on the board."
+                    : "⌘N also works here. With the board closed, \(newStickyKeys) opens a sticky at your pointer."
             }
         case .write: return Self.listTyping + (replay ? " This practice sticky moves to the Done pile at the end." : "")
         case .putAway: return nil

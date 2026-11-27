@@ -436,9 +436,12 @@ struct SettingsView: View {
     }
 
     private var shortcuts: some View {
-        Form {
+        let newStickyHelp = "Opens a blank sticky on the open board or at your pointer when the board is closed."
+        return Form {
             openWithRows
             KeyboardShortcuts.Recorder("New sticky", name: .newSticky)
+                .help(newStickyHelp)
+                .accessibilityHint(newStickyHelp)
             KeyboardShortcuts.Recorder("Paste clipboard as new sticky", name: .pasteSticky)
             Section("Dictation") { dictationRows }
         }

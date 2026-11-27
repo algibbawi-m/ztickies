@@ -22,7 +22,7 @@ Ztickies keeps your sticky notes at the top of your screen, out of the way until
 
 ## What it does
 
-- **New sticky.** Press Control-Option-N (⌃⌥N) in any app, and a fresh sticky is ready for your words. Press Esc when you're done.
+- **New sticky.** Press Control-Option-N (⌃⌥N) and start typing. If the board is open, the sticky opens there. If the board is closed, the sticky opens at your pointer and the board stays closed. Press Esc to finish editing.
 - **The board.** Stickies you put away wait on the board, hidden at the top of your screen. Rest the pointer at the top middle, or tap Control twice, to bring it down and add more.
 - **Keep on Screen.** Hold Option and drag a sticky off the board, and it stays on screen beside your work, with **Put away** and **Done** at its foot.
 - **Dictation.** In any app, tap Control, then hold it while you talk. Your words become a sticky under the pointer. Let go, and it's saved.
