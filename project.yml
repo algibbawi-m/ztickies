@@ -69,8 +69,8 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # No App Intents in M0; do not run their metadata extractor.
         LM_SKIP_METADATA_EXTRACTION: YES
-        MARKETING_VERSION: "1.0"
-        CURRENT_PROJECT_VERSION: 1
+        MARKETING_VERSION: "1.1"
+        CURRENT_PROJECT_VERSION: 2
       # Each build moves only its own pair (the old app's container and folder -> the new ones), so the
       # Debug build never takes the Release notes. scripts/migration-plist.sh reads only these four.
       # DATA_FOLDER must be the folder FileLayout.swift opens for that build.
