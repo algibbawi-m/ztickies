@@ -146,6 +146,10 @@ targets:
           PRODUCT_BUNDLE_IDENTIFIER: org.ztickies.app.dev.typing
         Release:
           PRODUCT_BUNDLE_IDENTIFIER: org.ztickies.app.typing
+          # The helper's linker debug map can also include absolute paths from the build Mac.
+          DEPLOYMENT_POSTPROCESSING: YES
+          STRIP_INSTALLED_PRODUCT: YES
+          STRIP_STYLE: debugging
 schemes:
   Ztickies:
     build:

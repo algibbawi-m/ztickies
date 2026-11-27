@@ -83,15 +83,18 @@ if [[ -n "$debug_model" ]]; then
 fi
 echo "Release entitlements: sandbox, audio input, user-selected files and calendars for Reminders. No recording in the app."
 executable="$staging_dir/Ztickies.app/Contents/MacOS/Ztickies"
-if LC_ALL=C grep -aqF "$project_root/" "$executable"; then
-    echo "FAIL: the Release executable contains absolute paths from the build checkout. Check the Release strip settings in project.yml." >&2
-    exit 1
-fi
+typing_executable="$staging_dir/Ztickies.app/Contents/XPCServices/ZtickiesTyping.xpc/Contents/MacOS/ZtickiesTyping"
+for binary in "$executable" "$typing_executable"; do
+    if LC_ALL=C grep -aqF "$project_root/" "$binary"; then
+        echo "FAIL: $(basename "$binary") contains absolute paths from the build checkout. Check the Release strip settings in project.yml." >&2
+        exit 1
+    fi
+done
 if LC_ALL=C grep -aqE 'Ztickies(Dictation|Editor|TypingService)Check|This is a sample note for testing storage' "$executable"; then
     echo "FAIL: the Release executable contains Debug note or check fixtures." >&2
     exit 1
 fi
-echo "Release executable: no checkout path or Debug note fixtures."
+echo "Release executables: no checkout paths. The main app contains no Debug note fixtures."
 # The licences ask that their notices travel with every copy: Ztickies' own (MIT), KeyboardShortcuts (MIT),
 # FluidAudio (Apache 2.0) and the Parakeet model (CC BY 4.0).
 notices="$staging_dir/Ztickies.app/Contents/Resources/Acknowledgements.txt"
