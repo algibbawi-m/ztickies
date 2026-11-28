@@ -9,7 +9,7 @@ enum KeepOnScreenAnchor {
 
 /// What a card's right-click menu and the format bar can ask for (DESIGN.md 7.5, 8.5).
 enum CardAction {
-    case togglePin, keepOnScreen, duplicate, copy
+    case togglePin, pinToScreen, keepOnScreen, putAwayFromScreen, duplicate, copy
     case markDone, restoreDone, deleteDone
     case remind(CGRect?)
     case color(NoteColor)

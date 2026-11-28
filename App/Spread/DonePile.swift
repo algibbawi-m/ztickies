@@ -217,10 +217,8 @@ private struct QuestionChip: View {
     }
 }
 
-/// What a card's foot showed when its tick was clicked, for the picture that flies into the Done control: the
-/// words at its leading end and the glyphs at its trailing end, the last of them the tick.
+/// The trailing controls on the card's flight into Done. The tick is the last glyph.
 struct FlyingFooter: Equatable {
-    var leading: String?
     var glyphs: [String]
 }
 
@@ -238,15 +236,6 @@ struct FlyingFooterView: View {
         let ink = Theme.ink(scheme)
         let paper = Theme.paper(card.colorIndex, scheme)
         HStack(spacing: 0) {
-            if let leading = footer.leading {
-                // As the resting foot: on a card with a board tag the leading words give way to the tag (visual
-                // pass, design review), here in the air as on the board.
-                Text(leading)
-                    .font(.system(size: Theme.footerFont))
-                    .foregroundStyle(ink.opacity(card.boardName == nil ? Theme.secondaryInk : 0))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-            }
             Spacer(minLength: 2)
             ForEach(Array(footer.glyphs.enumerated()), id: \.offset) { index, symbol in
                 let tick = index == footer.glyphs.count - 1

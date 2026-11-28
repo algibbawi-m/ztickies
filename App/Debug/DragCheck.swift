@@ -73,6 +73,45 @@ enum DragCheck {
         }
     }
 
+    private static func mouse(_ type: NSEvent.EventType, at point: CGPoint, in panel: NSWindow,
+                              flags: NSEvent.ModifierFlags = []) {
+        guard let event = NSEvent.mouseEvent(with: type, location: CGPoint(x: point.x, y: panel.frame.height - point.y),
+                                             modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: panel.windowNumber, context: nil, eventNumber: 0,
+                                             clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1) else { return }
+        panel.sendEvent(event)
+    }
+
+    static func clickPinToScreen(_ index: Int, on model: SpreadModel, in panel: NSWindow) async {
+        let card = model.cards[index]
+        model.hoveredID = card.id
+        try? await Task.sleep(for: .milliseconds(250))
+        let slot = model.layout.slots[model.place(of: index)]
+        let centre = card.lean.center(in: slot)
+        let side = model.layout.side
+        let scale = model.reduced ? 1 : Theme.hoverScale
+        let anchor = CGPoint(x: centre.x, y: centre.y - model.scrollOffset - (model.reduced ? 0 : Theme.hoverRise))
+        let glyph = CGPoint(x: anchor.x + (Theme.outPadding + Theme.stickyButtonTextInset
+                                          + Theme.outFootGlyphSize / 2 - side / 2) * scale,
+                            y: anchor.y + (side - Theme.footerHeight) / 2 * scale)
+        let point = KeptPaperGeometry.turned(glyph, about: anchor, degrees: card.tilt)
+        await click(point, in: panel)
+    }
+
+    static func clickPutAway(_ paper: KeptPaper, in panel: NSWindow) async {
+        let frame = paper.frameWithFoot
+        let glyph = CGPoint(x: frame.minX + Theme.outPadding + Theme.outFootGlyphSize / 2,
+                            y: frame.maxY - Theme.outFootHeight / 2)
+        let point = KeptPaperGeometry.turned(glyph, about: CGPoint(x: frame.midX, y: frame.minY), degrees: paper.tilt)
+        await click(point, in: panel)
+    }
+
+    private static func click(_ point: CGPoint, in panel: NSWindow) async {
+        mouse(.leftMouseDown, at: point, in: panel)
+        try? await Task.sleep(for: .milliseconds(15))
+        mouse(.leftMouseUp, at: point, in: panel)
+    }
+
     @MainActor
     private struct Run {
         let coordinator: OverlayCoordinator
@@ -104,11 +143,7 @@ enum DragCheck {
         }
 
         func mouse(_ type: NSEvent.EventType, _ point: CGPoint, _ flags: NSEvent.ModifierFlags = []) {
-            guard let event = NSEvent.mouseEvent(with: type, location: CGPoint(x: point.x, y: panel.frame.height - point.y),
-                                                 modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
-                                                 windowNumber: panel.windowNumber, context: nil, eventNumber: 0,
-                                                 clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1) else { return }
-            panel.sendEvent(event)
+            DragCheck.mouse(type, at: point, in: panel, flags: flags)
         }
 
         func pause(_ milliseconds: Int = 12) async { try? await Task.sleep(for: .milliseconds(milliseconds)) }
@@ -408,6 +443,24 @@ enum DragCheck {
                       && Preferences.boardPositions[board]?[second] != nil && (try records()) == before,
                       "Put Away moved the sticky from its saved spot on the board")
             report("PASS Put Away returns the sticky to the same spot on the board")
+
+            await DragCheck.clickPinToScreen(1, on: model, in: panel)
+            guard await wait({ model.notesOut == [order[1]] }),
+                  let sticky = out.checkStickies.first, let floating = out.checkModel(sticky.id),
+                  let floatingPanel = out.checkPanel(sticky.id) else {
+                throw CheckError.failed("clicking Keep on screen did not make a floating sticky")
+            }
+            let expectedX = panel.frame.minX + point.x
+            let expectedTop = panel.frame.maxY - point.y + model.layout.side / 2
+            try check(coordinator.phase == .spread && sticky.note == second && sticky.phase == .staying
+                      && abs(floating.placement.centreX - expectedX) < 1 && abs(floating.placement.edgeY - expectedTop) < 1,
+                      "the click did not leave the board open with the original sticky at its board position")
+            coordinator.toggleSpread()
+            guard await wait({ coordinator.phase == .idle }) else { throw CheckError.failed("the board did not close after pinning") }
+            try check(floatingPanel.isVisible && floatingPanel.isOnActiveSpace
+                      && out.checkStickies.first?.phase == .staying && (try records()) == before,
+                      "closing the board lost the pinned sticky or changed the saved notes")
+            report("PASS Keep on screen keeps the board open, pins the original sticky at its board position, and stays after closing")
         }
 
         func all() async throws {

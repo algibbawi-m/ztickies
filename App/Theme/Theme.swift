@@ -433,6 +433,20 @@ enum Theme {
     static let restoreDoneGlyph = "arrow.uturn.backward"
     static let reminderGlyph = "bell"
     static let footerTarget: CGFloat = 28        // section 13: every target is at least 28 pt
+    static let stickyButtonTextInset: CGFloat = outFootGlyphGap
+    static let stickyButtonHighlightInset: CGFloat = (footerHeight - footerTarget) / 2
+    static let stickyArrowLabelShift: CGFloat = 0.5
+
+    /// Optical offsets in left-to-right layout. Mirror the horizontal component with the system symbol.
+    static func stickyGlyphOffset(_ symbol: String) -> CGSize {
+        switch symbol {
+        case "arrow.down": CGSize(width: 0, height: -0.5)
+        case "arrow.up", "pin", "pin.fill": CGSize(width: 0, height: 0.5)
+        case "arrow.uturn.backward": CGSize(width: -0.5, height: -0.5)
+        case "chevron.backward": CGSize(width: 0.75, height: 0)
+        default: .zero
+        }
+    }
     /// The last glyph's own margin inside its target, taken off the trailing padding. Measured at 12 pt medium
     /// (visual pass block 4): the circled tick's ink is 7.5 pt in from its target's edge, so at 6.5 its ink sits 1 pt
     /// inside the padding, as the leading words' first letter does ("D" and "2" start about 1 pt in). At 8 the
@@ -785,6 +799,9 @@ enum Theme {
     static let outFootFont: CGFloat = 11             // ink at `secondaryInk`
     static let outFootFontWeight: Font.Weight = .medium
     static let outFootPutAwayGlyph = "arrow.up"
+    static let boardFootPinGlyph = "arrow.down"
+    static let boardFootMinimumTitleScale: CGFloat = 0.85
+    static let boardFootMinimumLeadingInset = stickyButtonHighlightInset
     static let outFootGlyphSize: CGFloat = footerGlyph // a card's foot glyph size; weight `outFootFontWeight`
     static let outFootGlyphGap: CGFloat = 5          // between the arrow and "Put away", so they read as one item
     /// Visual pass block 4: Done is the circled tick (`doneGlyph`) and the word, `outFootGlyphGap` apart, as far in

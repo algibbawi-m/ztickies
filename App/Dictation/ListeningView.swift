@@ -294,8 +294,7 @@ struct ListeningDrop: View {
         let bars = heardSound || secondsLeft != nil
         ZStack {
             if upArrow {
-                Image(systemName: Theme.outGoUpGlyph)
-                    .font(.system(size: glyphSize, weight: glyphWeight))
+                StickyControlGlyph(symbol: Theme.outGoUpGlyph, size: glyphSize, weight: glyphWeight)
                     .foregroundStyle(Theme.listeningInk)
                     .transition(.opacity)
             } else if kept {

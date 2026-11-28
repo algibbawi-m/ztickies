@@ -1,22 +1,22 @@
 import SwiftUI
 import ZtickiesCore
 
-/// What the pointer adds to a card (DESIGN.md 7.5): a footer with when the sticky was last written in, and
-/// pin, colour and Done. In the pile: when it was done, then Restore and Delete now. With Reduce Motion the card does not lift; its edge darkens instead (section 13).
+/// The board card's hover controls. In the Done pile the footer also shows when the sticky was completed.
+/// With Reduce Motion the card's edge darkens in place of the lift (DESIGN.md 13).
 struct CardHover: View {
     @Environment(\.colorScheme) private var scheme
     let model: SpreadModel
     let card: SpreadCard
+    let side: CGFloat
     let hovered: Bool
-    let edited: (String) -> Date?
     let act: (CardAction) -> Void
     /// A dictation writes onto this card (plan R9): no footer, and under Reduce Motion the edge stroke in place of
     /// the lift, as on hover.
     var targeted = false
     @State private var choosingColour = false
+    @State var pointedControl: String? = nil
 
     var body: some View {
-        let side = model.layout.side
         let shape = RoundedRectangle(cornerRadius: Theme.cardRadius(side: side), style: .continuous)
         ZStack(alignment: .bottom) {
             Color.clear
@@ -40,17 +40,25 @@ struct CardHover: View {
         }
         .animation(Motion.easeOut(Motion.values.fadeIn), value: hovered)
         .animation(Motion.easeOut(Motion.values.fadeIn), value: targeted)
-        .onChange(of: hovered) { if !hovered { choosingColour = false } }
+        .onChange(of: hovered) {
+            if !hovered {
+                choosingColour = false
+                pointedControl = nil
+            }
+        }
     }
 
     private func footer(side: CGFloat) -> some View {
         let ink = Theme.ink(scheme)
         let paper = Theme.paper(card.colorIndex, scheme)
-        // A search match from another board: its board tag stays in the corner over the foot, and the leading words
-        // give way to it (visual pass block 6). They are only made clear, so VoiceOver still reads them.
+        let canPinToScreen = !card.isDone && !model.notesOut.contains(card.id)
+        let showsSwatches = choosingColour && model.colourPicking
+        let fitsScreenControl = canPinToScreen && !showsSwatches
+        let inset = fitsScreenControl ? Theme.outPadding : Theme.cardPadding(side: side)
+        // The board tag takes the place of the leading words on a Done match.
         let leadingInk = card.boardName == nil ? Theme.secondaryInk : 0
         return Group {
-            if choosingColour && model.colourPicking {
+            if showsSwatches {
                 HStack(spacing: 0) {
                     ForEach(Array(NoteColor.allCases.enumerated()), id: \.offset) { index, color in
                         Button {
@@ -59,7 +67,7 @@ struct CardHover: View {
                         } label: {
                             Swatch(index: index, current: index == card.colorIndex, diameter: Theme.footerSwatch)
                                 .frame(maxWidth: .infinity, minHeight: Theme.footerTarget)
-                                .contentShape(Rectangle())
+                                .modifier(StickyButtonHighlight(ink: ink, restingInk: 1))
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(Theme.paperNames[index])
@@ -70,21 +78,28 @@ struct CardHover: View {
             } else {
                 HStack(spacing: 0) {
                     if card.isDone {
-                        // When it was marked Done, as the active cards say when they were written in.
                         Text(doneWords)
                             .font(.system(size: Theme.footerFont))
                             .foregroundStyle(ink.opacity(leadingInk))
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
-                    } else if let date = edited(card.id) {
-                        Text(Self.relative(date))
-                            .font(.system(size: Theme.footerFont))
-                            .foregroundStyle(ink.opacity(leadingInk))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
-                            .accessibilityLabel("Edited \(Self.relative(date))")
+                        Spacer(minLength: 2)
+                    } else if canPinToScreen {
+                        // The trailing glyphs have fixed targets, leaving the remaining width for this action.
+                        ViewThatFits(in: .horizontal) {
+                            BoardFooterLabelFit(preferredInset: inset, minimumInset: Theme.boardFootMinimumLeadingInset) {
+                                keepOnScreen(ink: ink, showsTitle: true)
+                                keepOnScreenLabel(showsTitle: true, titleScale: Theme.boardFootMinimumTitleScale)
+                                    .hidden()
+                                    .accessibilityHidden(true)
+                            }
+                            keepOnScreen(ink: ink, showsTitle: false)
+                                .padding(.leading, inset)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        Spacer(minLength: 0)
                     }
-                    Spacer(minLength: 2)
                     if card.isDone {
                         glyph(Theme.restoreDoneGlyph, "Restore", ink) { act(.restoreDone) }
                         if model.showsDone { glyph("trash", "Delete now", ink) { act(.deleteDone) } }
@@ -96,8 +111,8 @@ struct CardHover: View {
                 }
             }
         }
-        .padding(.leading, Theme.cardPadding(side: side))
-        .padding(.trailing, Theme.cardPadding(side: side) - Theme.footerTrailingPull)
+        .padding(.leading, fitsScreenControl ? 0 : inset)
+        .padding(.trailing, inset - Theme.footerTrailingPull)
         .frame(height: Theme.footerHeight)
         .frame(maxWidth: .infinity)
         // The footer sits on clean paper: the writing fades out under it.
@@ -111,8 +126,22 @@ struct CardHover: View {
         }
     }
 
+    private func keepOnScreen(ink: Color, showsTitle: Bool) -> some View {
+        footerButton(Self.keepOnScreenTitle, ink, action: { act(.pinToScreen) }) {
+            keepOnScreenLabel(showsTitle: showsTitle, minimumTitleScale: Theme.boardFootMinimumTitleScale)
+        }
+    }
+
+    private func keepOnScreenLabel(showsTitle: Bool, titleScale: CGFloat = 1, minimumTitleScale: CGFloat = 1) -> some View {
+        StickyScreenFootLabel(title: showsTitle ? Self.keepOnScreenTitle : nil, symbol: Theme.boardFootPinGlyph,
+                              titleScale: titleScale, minimumTitleScale: minimumTitleScale)
+            .frame(minWidth: Theme.footerTarget, minHeight: Theme.outFootHeight, alignment: .center)
+    }
+
     /// "Done yesterday", "Done 2 hours ago"; "Done" when the time is not known.
     private var doneWords: String { card.doneAt.map { "Done \(Self.relative($0))" } ?? "Done" }
+
+    static let keepOnScreenTitle = "Keep on screen"
 
     /// The tick in the foot (visual pass block 4): the model keeps what the foot shows, so the card's flying picture
     /// carries the same foot with the tick filled and popping, then the sticky is marked Done at once.
@@ -120,32 +149,69 @@ struct CardHover: View {
         var glyphs = [card.pinned ? "pin.fill" : "pin"]
         if model.colourPicking { glyphs.append("paintpalette") }
         glyphs.append(Theme.doneGlyph)
-        model.footerTick = (card.id, FlyingFooter(leading: edited(card.id).map { Self.relative($0) }, glyphs: glyphs))
+        model.footerTick = (card.id, FlyingFooter(glyphs: glyphs))
         act(.markDone)
         if model.footerTick?.id == card.id { model.footerTick = nil }
     }
 
     private func glyph(_ symbol: String, _ label: String, _ ink: Color, help: String? = nil,
                        _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: Theme.footerGlyph, weight: .medium))
-                .foregroundStyle(ink.opacity(Theme.secondaryInk))
+        footerButton(label, ink, help: help, action: action) {
+            StickyControlGlyph(symbol: symbol, size: Theme.footerGlyph)
                 .frame(width: Theme.footerTarget, height: Theme.footerTarget)
-                .contentShape(Rectangle())
+        }
+    }
+
+    private func footerButton<Label: View>(_ label: String, _ ink: Color, help: String? = nil,
+                                           action: @escaping () -> Void, @ViewBuilder content: () -> Label) -> some View {
+        let pointed = pointedControl == label
+        return Button(action: action) {
+            content().modifier(StickyButtonHighlight(ink: ink, pointed: pointed))
         }
         .buttonStyle(.plain)
+        .onHover { inside in
+            if inside { pointedControl = label }
+            else if pointedControl == label { pointedControl = nil }
+        }
         .accessibilityLabel(label)
         .help(help ?? label)
     }
 
     /// "now", "2 hours ago", "yesterday", "last week".
-    static func relative(_ date: Date, now: Date = Date()) -> String {
+    private static func relative(_ date: Date, now: Date = Date()) -> String {
         if now.timeIntervalSince(date) < 60 { return "just now" }
         let formatter = RelativeDateTimeFormatter()
         formatter.dateTimeStyle = .named
         formatter.unitsStyle = .full
         return formatter.localizedString(for: date, relativeTo: now)
+    }
+}
+
+/// The fitting view uses the measured smallest label as its ideal width, then gives the visible label as much room
+/// as possible. Spend the margin outside the capsule first so the text can stay at its original size longer.
+private struct BoardFooterLabelFit: Layout {
+    let preferredInset: CGFloat
+    let minimumInset: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        if let available = proposal.width, available.isFinite {
+            let label = subviews[0].sizeThatFits(.unspecified)
+            let inset = leadingInset(available: available, labelWidth: label.width)
+            return CGSize(width: min(available, inset + label.width), height: label.height)
+        }
+        let minimum = subviews[1].sizeThatFits(.unspecified)
+        return CGSize(width: minimumInset + minimum.width, height: minimum.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let label = subviews[0].sizeThatFits(.unspecified)
+        let inset = leadingInset(available: bounds.width, labelWidth: label.width)
+        subviews[0].place(at: CGPoint(x: bounds.minX + inset, y: bounds.midY), anchor: .leading,
+                          proposal: ProposedViewSize(width: max(0, bounds.width - inset), height: bounds.height))
+    }
+
+    private func leadingInset(available: CGFloat, labelWidth: CGFloat) -> CGFloat {
+        min(preferredInset, max(minimumInset, available - labelWidth))
     }
 }
 

@@ -272,9 +272,19 @@ struct SettingsView: View {
             Section {
                 doneRetentionPicker
             }
-            Section { Button("Replay Tutorial") { actions.replayTutorial() } }
+            Section { tutorialHelp }
         }
         .formStyle(.grouped)
+    }
+
+    private var tutorialHelp: some View {
+        Group {
+            Button("Replay Tutorial") { actions.replayTutorial() }
+                .help("Walk through Ztickies again, step by step")
+            Text("On the board, hover over a sticky and click Keep on screen (the down arrow). Click Put away on the floating sticky to send it back.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
     }
 
     // MARK: The safety net (M12)
@@ -343,8 +353,7 @@ struct SettingsView: View {
                 }
             }
             Section {
-                Button("Replay Tutorial") { actions.replayTutorial() }
-                    .help("Walk through Ztickies again, step by step")
+                tutorialHelp
             }
             // Last row: the notices that NVIDIA's model licence and FluidAudio's licence ask to travel with the app.
             Section {

@@ -23,8 +23,6 @@ struct SpreadView: View {
     var find: (FindAction) -> Void = { _ in }
     var openSettings: () -> Void = {}
     var boardCommand: (BoardCommand) -> Void = { _ in }
-    /// When a sticky's text last changed, for a hovered card's footer.
-    var edited: (String) -> Date? = { _ in nil }
     /// The New Board name bar's field, as SwiftUI reports it, and the bar's two answers.
     var boardNameCreated: (NSTextField) -> Void = { _ in }
     var acceptBoardName: () -> Void = {}
@@ -67,7 +65,7 @@ struct SpreadView: View {
                         CardFlight(model: model, card: card, index: placed.index,
                                    image: CardSnapshot.image(card, side: model.layout.side, scheme: scheme, scale: scale),
                                    focus: { point in focusCard(placed.index, point) },
-                                   act: { act($0, card.id) }, edited: edited)
+                                   act: { act($0, card.id) })
                             .opacity(model.focus?.card.id == card.id ? 0 : 1)
                             // Reduce Motion: the card fades out in its slot while the editor fades in (section 13).
                             .animation(model.reduced ? Motion.linear(Motion.values.reducedFocus) : nil,
@@ -130,7 +128,7 @@ struct SpreadView: View {
                 let card = model.cards.first { $0.id == paper.card.id }
                 KeptPaperView(paper: paper, text: card.map { $0.text.isEmpty ? $0.title : $0.title + "\n" + $0.text }
                                   ?? paper.text,
-                              shown: model.backdropShown, scale: scale)
+                              shown: model.backdropShown, scale: scale) { act(.putAwayFromScreen, paper.card.id) }
             }
             if let focus = model.focus {
                 FocusView(model: focus, scale: scale, leave: leaveFocus, editorReady: editorReady,
@@ -489,11 +487,13 @@ struct UndoToast: View {
     let kind: SpreadToast.Kind
     /// The text of a plain message.
     var message: String?
+    let pointed: Bool?
     let undo: () -> Void
 
-    init(kind: SpreadToast.Kind, message: String? = nil, undo: @escaping () -> Void) {
+    init(kind: SpreadToast.Kind, message: String? = nil, pointed: Bool? = nil, undo: @escaping () -> Void) {
         self.kind = kind
         self.message = message
+        self.pointed = pointed
         self.undo = undo
     }
 
@@ -519,10 +519,15 @@ struct UndoToast: View {
     private func undoable(_ what: String, label: String) -> some View {
         Text(what).foregroundStyle(.secondary)
         Text(verbatim: "·").foregroundStyle(.tertiary).accessibilityHidden(true)
-        Button("Undo", action: undo)
-            .buttonStyle(.plain)
-            .fontWeight(.semibold)
-            .accessibilityLabel(label)
+        Button(action: undo) {
+            Text("Undo")
+                .fontWeight(.semibold)
+                .padding(.horizontal, Theme.stickyButtonTextInset)
+                .frame(minHeight: Theme.footerTarget)
+                .modifier(StickyButtonHighlight(ink: .primary, pointed: pointed, restingInk: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 }
 
@@ -624,7 +629,7 @@ private struct CardVoice: ViewModifier {
                     Button("Mark Done") { act(.markDone) }
                     Button("Remind Me…") { act(.remind(nil)) }
                     Button(card.pinned ? "Unpin" : "Pin") { act(.togglePin) }
-                    Button("Keep on Screen") { act(.keepOnScreen) }
+                    if !isOnScreen { Button(CardHover.keepOnScreenTitle) { act(.pinToScreen) } }
                     Button("Duplicate") { act(.duplicate) }
                     Button("Move earlier") { act(.move(later: false)) }
                     Button("Move later") { act(.move(later: true)) }
@@ -662,7 +667,6 @@ private struct CardFlight: View {
     let image: NSImage
     let focus: (CGPoint) -> Void
     let act: (CardAction) -> Void
-    let edited: (String) -> Date?
     @State private var pressed = false
     @Environment(\.displayScale) private var shadowScale
 
@@ -807,7 +811,7 @@ private struct CardFlight: View {
                 .padding(Theme.snapshotMargin)
             }
             .overlay {
-                CardHover(model: model, card: card, hovered: hovered, edited: edited, act: act,
+                CardHover(model: model, card: card, side: model.layout.side, hovered: hovered, act: act,
                           targeted: targeted || reminding)
                     .padding(Theme.snapshotMargin)
             }
@@ -893,6 +897,8 @@ private struct CardFlight: View {
                             BoardTag(name: board, side: side, scheme: scheme)
                                 .frame(height: Theme.footerHeight)
                                 .padding(.leading, Theme.cardPadding(side: side))
+                                // Give the leading action the foot when the pointer is on this card.
+                                .offset(y: hovered && !isOnScreen ? -Theme.footerHeight : 0)
                         }
                     }
                     .padding(Theme.snapshotMargin)

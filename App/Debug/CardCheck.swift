@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import SwiftUI
 import ZtickiesCore
 
 /// An isolated M7 check: new, empty new, pin, colour, duplicate, mark Done and undo, through the real spread
@@ -45,6 +46,139 @@ enum CardCheck {
         }
     }
 
+    private static func footerImage(_ model: SpreadModel, card: SpreadCard, side: CGFloat,
+                                    pointed: String? = nil) throws -> CGImage {
+        let view = CardHover(model: model, card: card, side: side, hovered: true, act: { _ in },
+                             pointedControl: pointed)
+            .frame(width: side, height: side)
+            .environment(\.colorScheme, .dark)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        guard let image = renderer.cgImage else { throw CheckError.failed("could not draw card footer") }
+        return image
+    }
+
+    private static func pixels(_ image: CGImage) throws -> Data {
+        guard let data = image.dataProvider?.data else { throw CheckError.failed("could not read footer pixels") }
+        return data as Data
+    }
+
+    private static func titleInkWidth(in image: CGImage, side: CGFloat, trailingTargets: CGFloat) throws -> CGFloat {
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        let scale = CGFloat(image.width) / side
+        let trailingStart = side - (Theme.outPadding - Theme.footerTrailingPull) - trailingTargets * Theme.footerTarget
+        let right = Int(trailingStart * scale)
+        let midY = side - Theme.footerHeight / 2
+        let rows = Int((midY - Theme.outFootFont / 2) * scale)..<Int((midY + Theme.outFootFont / 2) * scale)
+        guard let paper = bitmap.colorAt(x: right + Int(scale), y: Int(midY * scale)) else {
+            throw CheckError.failed("could not sample the footer paper")
+        }
+        let left = Int(Theme.boardFootMinimumLeadingInset * scale)
+        let columns = (left..<right).map { x in
+            rows.contains { y in
+                guard let pixel = bitmap.colorAt(x: x, y: y) else { return false }
+                return pixel.alphaComponent == 1 && pixel != paper
+            }
+        }
+        // The connected down arrow is the first run of ink. Measure the words after the gap beside it.
+        guard let arrow = columns.firstIndex(of: true),
+              let gap = columns[arrow...].firstIndex(of: false),
+              let title = columns[gap...].firstIndex(of: true),
+              let end = columns.lastIndex(of: true) else { return 0 }
+        return CGFloat(end - title + 1) / scale
+    }
+
+    private static func checkFooter(_ model: SpreadModel, card: SpreadCard) throws {
+        let savedColourPicking = model.colourPicking
+        defer { model.colourPicking = savedColourPicking }
+        model.colourPicking = true
+        func checkLabel(side: CGFloat, words: Bool) throws {
+            let idle = try footerImage(model, card: card, side: side)
+            let pointed = try footerImage(model, card: card, side: side, pointed: CardHover.keepOnScreenTitle)
+            let scale = CGFloat(idle.width) / side
+            // A point inside the full label's highlight, beyond the compact arrow's target.
+            let x = Int((Theme.outPadding + 2 * Theme.footerTarget) * scale)
+            let y = Int((side - Theme.footerHeight / 2) * scale)
+            guard let plainInk = NSBitmapImageRep(cgImage: idle).colorAt(x: x, y: y),
+                  let pointedInk = NSBitmapImageRep(cgImage: pointed).colorAt(x: x, y: y) else {
+                throw CheckError.failed("could not sample the Keep on screen highlight")
+            }
+            try check((plainInk != pointedInk) == words, "wrong Keep on screen label at \(Int(side)) pt")
+        }
+        func titleWidth(_ side: CGFloat, trailingTargets: CGFloat = 3) throws -> CGFloat {
+            try titleInkWidth(in: footerImage(model, card: card, side: side), side: side, trailingTargets: trailingTargets)
+        }
+        let full = try titleWidth(264)
+        try check(full > 0, "the wide card has no Keep on screen words")
+        for side: CGFloat in [232, 204] {
+            let medium = try titleWidth(side)
+            try check(abs(medium - full) <= 1, "Keep on screen is \(medium) pt at \(side) pt; expected full-size \(full) pt")
+        }
+        for side: CGFloat in [196, 192] {
+            let smaller = try titleWidth(side)
+            try check(smaller < full - 1 && smaller >= full * Theme.boardFootMinimumTitleScale - 1,
+                      "Keep on screen is \(smaller) pt at \(side) pt; expected readable, reduced words from \(full) pt")
+        }
+        for side: CGFloat in [180, 160] {
+            let compact = try titleWidth(side)
+            try check(compact == 0, "Keep on screen drew words with only room for the arrow at \(side) pt")
+        }
+        try writeFooterStillsIfRequested(model, card: card)
+        // These were the two kinds of footer that used to show an edit date: a full label with room left
+        // over, and a compact arrow. The strip between the leading action and the trailing controls is paper.
+        for side: CGFloat in [264, 180] {
+            let image = try footerImage(model, card: card, side: side)
+            let scale = CGFloat(image.width) / side
+            let end = side - (Theme.outPadding - Theme.footerTrailingPull) - 3 * Theme.footerTarget
+            let start = side == 264 ? end - Theme.footerTarget : Theme.outPadding + Theme.footerTarget
+            let strip = CGRect(x: start * scale, y: (side - Theme.footerHeight * 0.75) * scale,
+                               width: (end - start) * scale, height: Theme.footerHeight / 2 * scale)
+            guard let crop = image.cropping(to: strip) else { throw CheckError.failed("could not sample the footer gap") }
+            let bitmap = NSBitmapImageRep(cgImage: crop)
+            let paper = bitmap.colorAt(x: 0, y: 0)
+            let isBlank = (0..<bitmap.pixelsHigh).allSatisfy { y in
+                (0..<bitmap.pixelsWide).allSatisfy { x in bitmap.colorAt(x: x, y: y) == paper }
+            }
+            try check(isBlank, "the board footer draws text between its controls at \(Int(side)) pt")
+        }
+        let narrow: CGFloat = 160
+        var pictures = Set([try pixels(footerImage(model, card: card, side: narrow))])
+        for choice in [CardHover.keepOnScreenTitle, "Pin", "Colour", "Mark Done"] {
+            let highlight = try pixels(footerImage(model, card: card, side: narrow, pointed: choice))
+            try check(pictures.insert(highlight).inserted, "\(choice) did not draw its own hover highlight")
+        }
+        model.colourPicking = false
+        try checkLabel(side: 204, words: true)
+        let mediumWithoutPalette = try titleWidth(204, trailingTargets: 2)
+        try check(abs(mediumWithoutPalette - full) <= 1, "Keep on screen must be full size with the palette hidden")
+        report("PASS active footers omit the edit date; Keep on screen draws full-size, scaled and arrow-only layouts and every hover highlight")
+    }
+
+    private static func writeFooterStillsIfRequested(_ model: SpreadModel, card: SpreadCard) throws {
+        guard UserDefaults.standard.bool(forKey: "ZtickiesCardCheckStills") else { return }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ZtickiesCardFooterStills", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let stills: [(String, CGFloat)] = [("wide-264", 264), ("medium-204", 204), ("medium-196", 196), ("narrow-180", 180)]
+        for (name, side) in stills {
+            let view = CardFace(card: card, side: side, scheme: .dark)
+                .overlay {
+                    CardHover(model: model, card: card, side: side, hovered: true, act: { _ in },
+                              pointedControl: CardHover.keepOnScreenTitle)
+                        .padding(Theme.snapshotMargin)
+                }
+                .background(Color(white: 0.12))
+                .environment(\.colorScheme, .dark)
+            let renderer = ImageRenderer(content: view)
+            renderer.scale = 3
+            guard let image = renderer.cgImage,
+                  let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
+                throw CheckError.failed("could not draw the \(name) card screenshot")
+            }
+            try png.write(to: folder.appendingPathComponent("\(name).png"), options: .atomic)
+        }
+        report("card footer screenshots: \(folder.path)")
+    }
+
     private static func run(_ coordinator: OverlayCoordinator, store: NoteStore) async throws {
         func cards() -> [SpreadCard] { coordinator.checkSpreadModel?.cards ?? [] }
         func titles() -> [String] { cards().map(\.title) }
@@ -62,7 +196,9 @@ enum CardCheck {
             })
         }
         func back() async -> Bool { await wait({ coordinator.checkSpreadModel?.focus == nil && coordinator.phase == .spread }) }
-        guard let panel = coordinator.checkSpreadPanel else { throw CheckError.failed("no spread window") }
+        guard let panel = coordinator.checkSpreadPanel, let model = coordinator.checkSpreadModel,
+              let card = model.cards.first else { throw CheckError.failed("no spread window or sample card") }
+        try checkFooter(model, card: card)
 
         try check(titles() == ["Card sample 1", "Card sample 2", "Card sample 3"], "fixture order")
 
@@ -144,6 +280,16 @@ enum CardCheck {
         try check(coordinator.checkSpreadModel?.toast == nil && store.doneNotes(on: nil).count == 1, "the toast expires, Done keeps the sticky")
         try check(!coordinator.checkUndoToast(), "nothing to undo after the toast")
         report("PASS pin and mark Done from Focus; the Undo toast expires after 4 s")
+        coordinator.checkFind(.showDone)
+        guard model.showsDone, let doneCard = cards().first, let id = UUID(uuidString: doneCard.id),
+              var earlier = store.notes[id] else { throw CheckError.failed("no completed card in the Done pile") }
+        let side = model.layout.side
+        earlier.details.doneAt = Date().addingTimeInterval(-7 * 24 * 60 * 60)
+        let olderCard = SpreadCard(note: earlier, boardID: doneCard.boardID, boardName: doneCard.boardName)
+        let recentFooter = try pixels(footerImage(model, card: doneCard, side: side))
+        let olderFooter = try pixels(footerImage(model, card: olderCard, side: side))
+        try check(recentFooter != olderFooter, "the Done pile footer did not show the completion date")
+        report("PASS the Done pile footer still shows when the sticky was marked Done")
     }
 
     private enum CheckError: LocalizedError {

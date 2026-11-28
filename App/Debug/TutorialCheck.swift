@@ -33,6 +33,9 @@ enum TutorialCheck {
             try? await Task.sleep(for: .seconds(1))
             do {
                 try check(!coordinator.tutorial.isRunning, "the tutorial started by itself during a check")
+                try check(TutorialModel.words(0) == "None" && TutorialModel.words(5) == "Five"
+                          && TutorialModel.words(-1) == "-1" && TutorialModel.words(6) == "6",
+                          "the tutorial count words did not handle counts inside and outside the list")
                 try prepareDictation(coordinator, dictation)
                 try dictationOffer(coordinator)
                 try await firstLaunch(coordinator, store, dictation)
@@ -196,7 +199,7 @@ enum TutorialCheck {
         try await until({ coordinator.phase == .spread }, "the spread did not open")
         try check(model.guide.current == .make, "opening the spread ticked a step that waits for a new sticky")
         try check(model.text(.make) == "Press ⌃⌥N to make a sticky on the board"
-                  && model.hint?.contains("⌘N") == true && model.hint?.contains("at your pointer") == true,
+                  && model.hint?.contains("⌘N") == true && model.hint?.contains("+ button") == true,
                   "the make step describes the board shortcut and where the global shortcut puts a sticky")
         try check(model.showsBackdropControls && coordinator.checkSpreadModel?.backdropPreview == BoardBackdropAppearance(),
                   "the board does not start its tutorial preview with the original backdrop")
@@ -337,8 +340,8 @@ enum TutorialCheck {
 
         // The last page: the switch is shown on, and nothing is registered yet.
         try check(model.login.on && !LoginItem.isOn, "on the last page the switch is off, or the login item was registered before Done")
-        // Visual pass block 7: the completion also offers the four extras.
-        try check(model.announcement == "Tutorial complete. Open Ztickies when you log in is on. Done keeps it. Four more to try, if you like.",
+        // Visual pass block 7: the completion also offers the five extras.
+        try check(model.announcement == "Tutorial complete. Open Ztickies when you log in is on. Done keeps it. Five more to try, if you like.",
                   "VoiceOver is not told about the login switch: \(model.announcement)")
         try await moreToTry(coordinator, store, dictation, model, dictated: dictated)
         // Another setting changes: the offer stays.
@@ -359,7 +362,7 @@ enum TutorialCheck {
         coordinator.toggleSpread()
         try await until({ coordinator.phase == .idle }, "the spread did not close after Done")
         try await pause(400)
-        try check(store.notes.count == 3, "after a first launch there should be 3 stickies, not \(store.notes.count)")
+        try check(store.notes.count == 4, "after a first launch there should be 4 stickies, not \(store.notes.count)")
         try check(store.notes[dictated] != nil, "the dictated sticky did not stay after a first launch")
         try check(store.doneNotes(on: nil).map(\.id) == [dictated],
                   "the first launch should keep only the sticky explicitly marked Done in that pile")
@@ -377,13 +380,13 @@ enum TutorialCheck {
         actions.replayTutorial()
         guard let model = tutorial.model else { throw Failure("Replay Tutorial did not start the tutorial") }
         try check(model.replay && model.guide.current == .reach, "the replay does not start at the first step")
-        // Every start shows the four extras unticked; a replay shows them from the start and says so.
+        // Every start shows the five extras unticked; a replay shows them from the start and says so.
         try check(TutorialGuide.Extra.allCases.allSatisfy { model.guide.stage($0) == .first } && model.guide.extrasLive,
-                  "a second start does not show the four rows unticked and live")
+                  "a second start does not show the five rows unticked and live")
         try check(tutorial.checkLastAnnouncement?.hasPrefix("Step 1 of ") == true
-                  && tutorial.checkLastAnnouncement?.hasSuffix(" Four more to try are below the steps.") == true,
+                  && tutorial.checkLastAnnouncement?.hasSuffix(" Five more to try are below the steps.") == true,
                   "the replay's opening announcement does not say the extras are below: \(tutorial.checkLastAnnouncement ?? "nothing")")
-        report("PASS a replay starts with the four extras unticked under the steps, and VoiceOver hears so")
+        report("PASS a replay starts with the five extras unticked under the steps, and VoiceOver hears so")
 
         // The exercise opens the board before making its practice sticky.
         coordinator.toggleSpread()
@@ -460,7 +463,7 @@ enum TutorialCheck {
         try check(coordinator.markDictatedDone(early), "the early dictated sticky could not be marked Done")
         try check(model.guide.stage(.done) == .ticked && model.guide.done == 0 && model.guide.current == .reach,
                   "on a replay, marking a sticky Done before the steps did not tick its row, or moved a step")
-        try check(tutorial.checkLastAnnouncement == "Done ticked. 3 more to try.",
+        try check(tutorial.checkLastAnnouncement == "Done ticked. 4 more to try.",
                   "VoiceOver heard \(tutorial.checkLastAnnouncement ?? "nothing") for the early tick")
         report("PASS on a replay an extra ticks before any step, and the six steps are untouched")
         // Steps 1 to 4 as the coordinator reports them; the real ones are walked in the first launch.
@@ -472,11 +475,11 @@ enum TutorialCheck {
         try check(model.guide.current == .shortcut, "a saved dictation did not tick the step on a replay")
         tutorial.handle(.shortcutUsed)
         try check(model.guide.isComplete && model.closing == "The dictated sticky stays.", "the replay's closing note reads \(model.closing ?? "nothing")")
-        try check(model.guide.stage(.done) == .ticked && model.guide.extrasLeft == 3,
+        try check(model.guide.stage(.done) == .ticked && model.guide.extrasLeft == 4,
                   "finishing the six steps changed the extras' ticks")
-        try check(model.announcement.hasSuffix("Done keeps it. Three more to try, if you like."),
+        try check(model.announcement.hasSuffix("Done keeps it. Four more to try, if you like."),
                   "the replay's completion reads \(model.announcement)")
-        // Done closes the card with three rows still to try: nothing about them is required.
+        // Done closes the card with four rows still to try: nothing about them is required.
         tutorial.close()
         try await pause(400)
         try check(!tutorial.isRunning, "Done did not end the dictation replay")
@@ -486,10 +489,7 @@ enum TutorialCheck {
         report("dictation on a replay: one saved before its step did not tick it; one at the step did; both dictated stickies stayed")
     }
 
-    /// "More to try" on the first launch's last page (visual pass block 7), each done as a person does it, with the
-    /// check's made-up stickies: a hashtag written on the practice sticky and chosen under #, a board made and
-    /// another one opened, the dictated sticky marked Done, and the practice sticky torn off the board. No new sticky
-    /// is made, so the first launch's own counts still hold. The kept sticky is put away at the end.
+    /// The first launch’s optional exercises use disposable notes and the app’s own windows.
     private static func moreToTry(_ coordinator: OverlayCoordinator, _ store: NoteStore, _ dictation: DictationController,
                                   _ model: TutorialModel, dictated: UUID) async throws {
         let tutorial = coordinator.tutorial
@@ -498,12 +498,13 @@ enum TutorialCheck {
         func heard(_ words: String, _ step: String) throws {
             try check(tutorial.checkLastAnnouncement == words, "\(step): VoiceOver heard \(tutorial.checkLastAnnouncement ?? "nothing"), not \(words)")
         }
-        try check(stages() == [.first, .first, .first, .first] && guide().extrasLive,
-                  "the last page does not offer the four rows unticked")
+        try check(stages() == [.first, .first, .first, .first, .first] && guide().extrasLive,
+                  "the last page does not offer the five rows unticked")
         let first = TutorialGuide.Extra.allCases.map(model.text)
         try check(first == ["Click the dashed + to make a board", "Write #today on a sticky",
-                            "Click a sticky’s bottom tick to mark Done", "Hold Option and drag a sticky"],
-                  "the four rows read \(first)")
+                            "Click a sticky’s bottom tick to mark Done", "With the board closed, press ⌃⌥N",
+                            "On a board sticky, click Keep on screen (the down arrow)"],
+                  "the five rows read \(first)")
         try check(model.moreHint == nil, "with the board open the closed-board hint shows")
         // Closed: one line says how to open the stickies again.
         coordinator.toggleSpread(viaShortcut: false)
@@ -540,8 +541,8 @@ enum TutorialCheck {
         try heard("Now click # by the blue +, then #today", "the Hashtags row's second stage")
         try await until({ coordinator.phase == .spread && coordinator.checkSpreadModel?.focus == nil }, "the sticky did not close")
         coordinator.checkFind(.tag(TagParser.key("today")))
-        try check(stages() == [.first, .ticked, .first, .first], "choosing #today did not tick Hashtags alone: \(stages())")
-        try heard("Hashtags ticked. 3 more to try.", "Hashtags")
+        try check(stages() == [.first, .ticked, .first, .first, .first], "choosing #today did not tick Hashtags alone: \(stages())")
+        try heard("Hashtags ticked. 4 more to try.", "Hashtags")
         coordinator.checkFind(.tag(nil))
 
         // Boards: New Board, a name, then the first bubble.
@@ -554,8 +555,8 @@ enum TutorialCheck {
         try heard("Now click the first bubble to go back", "the Boards row's second stage")
         try await pause(600)
         coordinator.checkBoardCommand(.select(NoteBoard.mainID))
-        try check(stages() == [.ticked, .ticked, .first, .first], "opening the first board did not tick Boards: \(stages())")
-        try heard("Boards ticked. 2 more to try.", "Boards")
+        try check(stages() == [.ticked, .ticked, .first, .first, .first], "opening the first board did not tick Boards: \(stages())")
+        try heard("Boards ticked. 3 more to try.", "Boards")
         try await pause(600)
 
         // Done: the dictated sticky marked Done from its card.
@@ -563,27 +564,55 @@ enum TutorialCheck {
         try await until({ cardIndex(dictated) != nil }, "the dictated sticky is not on the first board")
         coordinator.checkPerform(.markDone, on: dictated.uuidString)
         try await until({ guide().stage(.done) == .ticked }, "marking a sticky Done did not tick the Done row")
-        try check(stages() == [.ticked, .ticked, .ticked, .first], "Done ticked more than its row: \(stages())")
-        try heard("Done ticked. 1 more to try.", "Done")
+        try check(stages() == [.ticked, .ticked, .ticked, .first, .first], "Done ticked more than its row: \(stages())")
+        try heard("Done ticked. 2 more to try.", "Done")
         try await pause(600)
 
-        // Tear-off: the practice sticky let go off the board, as a drag's release on the glass reports it.
-        guard let board = coordinator.checkSpreadModel, let tear = board.onTearOff else { throw Failure("the board has no tear-off") }
-        tear(practice.uuidString, CGPoint(x: board.screenSize.width - 120, y: board.screenSize.height - 120))
-        try await until({ guide().stage(.tearOff) == .ticked }, "a tear-off did not tick the Tear-off row")
-        try check(stages() == [.ticked, .ticked, .ticked, .ticked] && guide().extrasLeft == 0, "not all four are ticked: \(stages())")
-        try heard("All four ticked.", "the last extra")
-        try check(model.announcement == "Tutorial complete. Open Ztickies when you log in is on. Done keeps it.",
-                  "with all four done the completion reads \(model.announcement)")
-        try check(model.closing == nil, "the extras unexpectedly added a replay cleanup note")
-        try check(guide().isComplete && tutorial.isRunning, "the extras ended the tutorial")
-        try await pause(600)
+        // Keep on screen and Put away: click the buttons in the real board window.
+        guard let board = coordinator.checkSpreadModel, let panel = coordinator.checkSpreadPanel,
+              let index = cardIndex(practice) else { throw Failure("no board card to pin") }
+        await DragCheck.clickPinToScreen(index, on: board, in: panel)
+        try await until({ guide().stage(.pinToScreen) == .second }, "clicking Keep on screen did not start the exercise")
+        try check(coordinator.phase == .spread && model.text(.pinToScreen) == "Now click Put away on the floating sticky",
+                  "the board closed or the tutorial did not prompt for Put away")
+        try heard("Now click Put away on the floating sticky", "Keep on screen")
+        try await until({ board.keptPapers.first?.arrived == true }, "the pinned paper did not arrive")
+        // The arrival publishes the button. Give the hosting view a display turn before sending a click.
+        try await pause(120)
+        guard let paper = board.keptPapers.first else { throw Failure("no pinned paper to put away") }
+        await DragCheck.clickPutAway(paper, in: panel)
+        try await until({ guide().stage(.pinToScreen) == .ticked && !board.notesOut.contains(practice.uuidString) },
+                        "clicking Put away left the exercise at \(guide().stage(.pinToScreen)), board \(coordinator.phase), "
+                            + "and sticky \(String(describing: dictation.out.checkStickies.first { $0.note == practice }?.phase))")
+        try check(coordinator.phase == .spread, "Put away closed the board")
+        try heard("Keep on screen ticked. 1 more to try.", "Put away")
+
+        // The global shortcut's action opens a blank floating sticky and waits for actual typing.
+        coordinator.toggleSpread(viaShortcut: false)
+        try await until({ coordinator.phase == .idle }, "the board did not close for the pointer exercise")
+        try check(model.moreHint == nil, "the tutorial suggests reopening the board for the pointer exercise")
+        coordinator.newSticky(viaShortcut: true)
+        try await until({ dictation.out.checkEditor?.window?.isKeyWindow == true }, "the floating editor did not take the keyboard")
+        guard let floatingEditor = dictation.out.checkEditor else { throw Failure("no floating editor") }
+        try check(coordinator.phase == .idle && guide().stage(.newStickyAtPointer) == .second
+                  && floatingEditor.string.isEmpty, "the exercise ticked before any text was written")
+        try heard("Now type into the sticky at your pointer", "New sticky at the pointer")
+        floatingEditor.insertText("Pointer practice", replacementRange: floatingEditor.selectedRange())
+        try await until({ guide().stage(.newStickyAtPointer) == .ticked }, "typing did not tick the pointer exercise")
+        try heard("All five ticked.", "the last extra")
         dictation.out.putAwayAll()
-        try await pause(600)
+        try await until({ store.notes.values.contains { $0.plainText == "Pointer practice" } },
+                        "the floating practice sticky did not save")
+        coordinator.toggleSpread(viaShortcut: false)
+        try await until({ coordinator.phase == .spread }, "the board did not reopen after the pointer exercise")
+        try check(guide().extrasLeft == 0 && guide().isComplete && tutorial.isRunning, "the extras ended the tutorial or left an unticked row")
+        try check(model.announcement == "Tutorial complete. Open Ztickies when you log in is on. Done keeps it.",
+                  "with all five done the completion reads \(model.announcement)")
+        try check(model.closing == nil, "the extras unexpectedly added a replay cleanup note")
         try check(store.notes[practice] != nil && store.notes[dictated] != nil
                   && Set(store.doneNotes(on: nil).map(\.id)) == alreadyDone.union([dictated]),
                   "only the dictated sticky should move to Done during the extras")
-        report("PASS More to try: Hashtags, Boards, Done and Tear-off each ticked on the real action, in their own words, with VoiceOver told each time")
+        report("PASS More to try: Hashtags, Boards, Done, Keep on screen and the pointer shortcut ticked on their actions")
     }
 
     /// The last page's switch, in every way the owner named (Nov 17). The login item is the pretend one.

@@ -45,7 +45,7 @@ struct FormatBar: View {
                 } label: {
                     Swatch(index: index, current: index == document.colorIndex, diameter: Theme.formatBarSwatch)
                         .frame(width: Theme.formatBarTarget, height: Theme.formatBarTarget)
-                        .contentShape(Rectangle())
+                        .modifier(StickyButtonHighlight(ink: .primary, restingInk: 1))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Theme.paperNames[index])
@@ -87,7 +87,7 @@ struct FormatBar: View {
                         .overlay(Circle().strokeBorder(Color.primary.opacity(Theme.swatchEdge), lineWidth: Theme.swatchEdgeWidth))
                         .frame(width: Theme.formatBarDot, height: Theme.formatBarDot)
                         .frame(width: Theme.formatBarTarget, height: Theme.formatBarTarget)
-                        .contentShape(Rectangle())
+                        .modifier(StickyButtonHighlight(ink: .primary, restingInk: 1))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Colour: \(Theme.paperNames[document.colorIndex])")
@@ -145,12 +145,11 @@ struct FormatBar: View {
     }
 
     private func glyph(_ symbol: String, active: Bool) -> some View {
-        Image(systemName: symbol)
-            .font(.system(size: Theme.formatBarGlyph, weight: .medium))
+        StickyControlGlyph(symbol: symbol, size: Theme.formatBarGlyph)
             .frame(width: Theme.formatBarTarget, height: Theme.formatBarTarget)
             // Active: ink at 14 % behind the glyph (8.5), the same weight as the highlighter.
             .background(RoundedRectangle(cornerRadius: Theme.formatBarActiveRadius, style: .continuous)
                 .fill(Color.primary.opacity(active ? Theme.editorHighlightOpacity : 0)))
-            .contentShape(Rectangle())
+            .modifier(StickyButtonHighlight(ink: .primary, restingInk: 1))
     }
 }

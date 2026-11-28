@@ -25,6 +25,8 @@ final class SpreadWindowController: NSObject, NSWindowDelegate {
     /// A sticky is to be exported: the app asks where to, once the spread is out of the way.
     var onExport: ((UUID, ExportFormat) -> Void)?
     var onKeepOnScreen: ((Note, KeepOnScreenAnchor, NSScreen) -> Void)?
+    var onPinnedToScreen: ((UUID) -> Void)?
+    var onPutAwayFromScreen: ((UUID) -> Void)?
     /// The tutorial listens (visual pass block 7): a sticky was marked Done here, and a tag filter was chosen.
     var onMarkedDone: (() -> Void)?
     var onTagFiltered: (() -> Void)?
@@ -201,10 +203,6 @@ final class SpreadWindowController: NSObject, NSWindowDelegate {
                                    find: { [weak self] in self?.find($0) },
                                    openSettings: { [weak self] in self?.onSettings?() },
                                    boardCommand: { [weak self] in self?.onBoardCommand?($0) },
-                                   edited: { [weak self] id in
-                                       guard let drafts = self?.drafts, let note = UUID(uuidString: id) else { return nil }
-                                       return drafts.textEdited(note)
-                                   },
                                    boardNameCreated: { [weak self] in self?.adoptBoardName($0) },
                                    acceptBoardName: { [weak self] in self?.acceptBoardName() },
                                    cancelBoardName: { [weak self] in self?.cancelBoardName() },
@@ -932,10 +930,12 @@ final class SpreadWindowController: NSObject, NSWindowDelegate {
                 try drafts.updateDetails(id) { $0.pinned.toggle() }
                 // Its old place was on the other side of the pinned line.
                 undoSteps.removeAll { if case .place(let was) = $0 { was.contains { $0.id == id } } else { false } }
-            case .keepOnScreen:
+            case .pinToScreen, .keepOnScreen:
+                let fromButton = if case .pinToScreen = action { true } else { false }
                 guard !drafts.isUnsaved(id), let index = model.cards.firstIndex(where: { $0.id == cardID }),
                       let panel, let screen = panel.screen, let note = drafts.note(id),
                       note.details.doneAt == nil else { return }
+                if fromButton, model.notesOut.contains(cardID) { return }
                 let anchor: KeepOnScreenAnchor
                 if let releasedAt {
                     anchor = .release(panel.convertPoint(toScreen: CGPoint(x: releasedAt.x,
@@ -947,9 +947,13 @@ final class SpreadWindowController: NSObject, NSWindowDelegate {
                 }
                 // The card's picture starts as the card is drawn now; the floating paper's place, reported while
                 // it is placed (`keptPaperPlaced`), is where it goes (visual pass block 5).
-                model.requestKeptPaper(index: index)
+                model.requestKeptPaper(index: index, showsPutAway: fromButton)
                 onKeepOnScreen?(note, anchor, screen)
                 model.keepRequest = nil
+                if fromButton, model.placedKeep == cardID { onPinnedToScreen?(id) }
+                return
+            case .putAwayFromScreen:
+                onPutAwayFromScreen?(id)
                 return
             case .color(let color):
                 try drafts.updateDetails(id) { $0.color = color }

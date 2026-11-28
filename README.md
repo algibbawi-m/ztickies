@@ -24,7 +24,7 @@ Ztickies keeps your sticky notes at the top of your screen, out of the way until
 
 - **New sticky.** Press Control-Option-N (⌃⌥N) and start typing. If the board is open, the sticky opens there. If the board is closed, the sticky opens at your pointer and the board stays closed. Press Esc to finish editing.
 - **The board.** Stickies you put away wait on the board, hidden at the top of your screen. Rest the pointer at the top middle, or tap Control twice, to bring it down and add more.
-- **Keep on Screen.** Hold Option and drag a sticky off the board, and it stays on screen beside your work, with **Put away** and **Done** at its foot.
+- **Keep on screen.** Hover over a board sticky and click **Keep on screen** (the down arrow). It stays in that spot when you close the board. Click **Put away** to send it back.
 - **Dictation.** In any app, tap Control, then hold it while you talk. Your words become a sticky under the pointer. Let go, and it's saved.
 - **Dictation in any app.** Click where you want to write, in any app. Tap Option, then hold it while you talk, and your words are typed there. If Ztickies can't type there, it saves them as a sticky.
 - **Boards and search.** Keep separate sets, like Work and Home. Search looks through every board and the Done pile.

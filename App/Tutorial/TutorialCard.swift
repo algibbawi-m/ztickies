@@ -50,9 +50,7 @@ final class TutorialModel {
     static let loginLabel = "Open Ztickies when you log in"
     static let privacyNote = "Ztickies works offline. Your notes and your voice never leave your Mac."
     static let backdropNote = "Try these on the board. Change the backdrop later in Settings → Appearance."
-    /// Where the tutorial teaches dragging. The first and third sentences are the owner's own (Nov 25); the second
-    /// and fourth are his additions of the same day: where free placement works, and what Put Away does.
-    static let placementNote = "Drag a sticky anywhere on the board and it stays there. This works on a single board in My Order. To pull it off the board onto your screen, hold Option while you drag, or choose Keep on Screen from its menu. Put Away sends it back to its spot on the board."
+    static let placementNote = "Drag a sticky anywhere on the board and it stays there. This works on a single board in My Order."
     static let listTyping = "At the start of a line, type - and Space for bullets, 1. and Space for numbers, or [] and Space for a checklist. You can also use the format bar under the sticky."
     static let listVoice = "Say “new list” for bullets, “make a numbered list” for numbers, or “make a checklist” for checkboxes. Say “next item” between items."
     static let dictationExample = "New list, milk, next item, eggs"
@@ -72,7 +70,7 @@ final class TutorialModel {
         // The card's switch moves "Open Ztickies with" to the key shortcut. With no keys recorded there is
         // nothing to move to, so the switch is not offered.
         tapOffered = doubleTap && shortcut != nil
-        // A replay shows "More to try" from the start: it is how a person comes back for the four extras.
+        // A replay shows "More to try" from the start.
         guide = TutorialGuide(hover: hover, shortcut: shortcut != nil || doubleTap, dictation: dictation != nil,
                               extrasFromStart: replay)
     }
@@ -130,8 +128,7 @@ final class TutorialModel {
             case .peek: return "Then press \(newStickyKeys) to make a sticky on the board."
             case .none: return closedHint
             case .spread:
-                return newShortcut == nil ? "You can also click + on the board."
-                    : "⌘N also works here. With the board closed, \(newStickyKeys) opens a sticky at your pointer."
+                return newShortcut == nil ? "You can also click + on the board." : "⌘N and the board’s + button also work."
             }
         case .write: return Self.listTyping + (replay ? " This practice sticky moves to the Done pile at the end." : "")
         case .putAway: return nil
@@ -175,7 +172,12 @@ final class TutorialModel {
         // The tag filter is the # in the toolbar, just before the + for a new sticky. It shows once a tag exists.
         case .hashtags: return second ? "Now click # by the blue +, then #today" : "Write #today on a sticky"
         case .done: return "Click a sticky’s bottom tick to mark Done"
-        case .tearOff: return "Hold Option and drag a sticky"
+        case .newStickyAtPointer:
+            if second { return "Now type into the sticky at your pointer" }
+            return newShortcut.map { "With the board closed, press \($0)" }
+                ?? "Set a New sticky shortcut in Settings"
+        case .pinToScreen:
+            return second ? "Now click Put away on the floating sticky" : "On a board sticky, click Keep on screen (the down arrow)"
         }
     }
 
@@ -186,8 +188,8 @@ final class TutorialModel {
         case .hashtags: return nil
         case .done:
             return "Open Done to restore a sticky or choose Delete now. By default, Done stickies are cleared after 30 days."
-        case .tearOff:
-            return Self.placementNote
+        case .newStickyAtPointer: return nil
+        case .pinToScreen: return Self.placementNote
         }
     }
 
@@ -197,14 +199,17 @@ final class TutorialModel {
         case .boards: return "Boards"
         case .hashtags: return "Hashtags"
         case .done: return "Done"
-        case .tearOff: return "Tear-off"
+        case .newStickyAtPointer: return "New sticky at the pointer"
+        case .pinToScreen: return "Keep on screen"
         }
     }
 
     /// Under "More to try": how to open the stickies, while they are closed and a row is still to try. Only on the
     /// last page: before it, the step on screen says how.
     var moreHint: String? {
-        guard guide.isComplete, guide.surface == .none, guide.extrasLeft > 0 else { return nil }
+        let needsBoard = guide.stage(.pinToScreen) == .first
+            || [.boards, .hashtags, .done].contains { guide.stage($0) != .ticked }
+        guard guide.isComplete, guide.surface == .none, needsBoard else { return nil }
         return closedHint
     }
 
@@ -213,17 +218,18 @@ final class TutorialModel {
         // The second stage's words begin with "Now" themselves.
         guard guide.stage(extra) == .ticked else { return text(extra) }
         let left = guide.extrasLeft
-        return left == 0 ? "All four ticked." : "\(Self.name(extra)) ticked. \(left) more to try."
+        return left == 0 ? "All five ticked." : "\(Self.name(extra)) ticked. \(left) more to try."
     }
 
     /// What VoiceOver says as the card comes up. A replay shows the extras below the steps from the start.
     var startAnnouncement: String {
         let opening = "\(announcement). \(Self.privacyNote)"
-        return replay ? "\(opening) Four more to try are below the steps." : opening
+        return replay ? "\(opening) Five more to try are below the steps." : opening
     }
 
-    private static func words(_ count: Int) -> String {
-        ["None", "One", "Two", "Three", "Four"][min(max(count, 0), 4)]
+    static func words(_ count: Int) -> String {
+        let words = ["None", "One", "Two", "Three", "Four", "Five"]
+        return words.indices.contains(count) ? words[count] : String(count)
     }
 
     var closing: String? {
@@ -408,7 +414,7 @@ struct TutorialCard: View {
         .accessibilityLabel("Done: \(TutorialModel.basicsLabel)")
     }
 
-    /// "More to try": four rows, all open at once, none required. A small line in the hint's style heads them; it is
+    /// "More to try": optional rows, all open at once. A small line in the hint's style heads them; it is
     /// not a heading for VoiceOver (the title is the only one).
     private func more(ink: Color) -> some View {
         VStack(alignment: .leading, spacing: Theme.tutorialRowGap) {
@@ -430,7 +436,7 @@ struct TutorialCard: View {
         .padding(.top, Theme.tutorialMoreGap)
     }
 
-    /// An extra: the checklist's row, in the ink a "now" row has (all four are open at once), regular weight until
+    /// An extra: the checklist's row, in the ink a "now" row has, regular weight until
     /// its second stage, then medium, as the "now" row is. Ticked: the tick and the strike a done step has.
     private func extraRow(_ extra: TutorialGuide.Extra, ink: Color) -> some View {
         let stage = model.guide.stage(extra)

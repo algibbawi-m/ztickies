@@ -44,13 +44,15 @@ public struct TutorialGuide: Equatable, Sendable {
         case tagFiltered
         /// A sticky was marked Done.
         case markedDone
-        /// A sticky was kept on screen: torn off the board, or Keep on Screen from its menu.
-        case keptOnScreen
+        case newStickyAtPointer(UUID)
+        case floatingStickyTyped(UUID)
+        case pinnedToScreen(UUID)
+        case putAwayFromScreen(UUID)
     }
 
-    /// "More to try": four things offered, not required, after the six steps (and from the start on a replay).
-    public enum Extra: Sendable, Equatable, CaseIterable { case boards, hashtags, done, tearOff }
-    /// `second`: the first half is done (a board made, a hashtag written) and the row says what comes next.
+    /// "More to try": optional practice after the basics, or from the start on a replay.
+    public enum Extra: Sendable, Equatable, CaseIterable { case boards, hashtags, done, newStickyAtPointer, pinToScreen }
+    /// `second`: the first half is done and the row says what comes next.
     public enum ExtraStage: Sendable, Equatable { case first, second, ticked }
 
     public let steps: [Step]
@@ -65,6 +67,8 @@ public struct TutorialGuide: Equatable, Sendable {
     public let extrasFromStart: Bool
     /// Each extra's stage, in `Extra.allCases` order.
     public private(set) var extraStages: [ExtraStage] = Extra.allCases.map { _ in .first }
+    private var floatingPractice: UUID?
+    private var pinnedPractice: UUID?
 
     public var current: Step? { done < steps.count ? steps[done] : nil }
     public var isComplete: Bool { done >= steps.count }
@@ -82,7 +86,7 @@ public struct TutorialGuide: Equatable, Sendable {
 
     /// - hover: "Open on hover" is on. - shortcut: the open-Ztickies shortcut is set.
     /// - dictation: a dictation can be started now, so the walkthrough teaches one.
-    /// - extrasFromStart: a replay, so the four extras are live from the start.
+    /// - extrasFromStart: a replay, so the extras are live from the start.
     public init(hover: Bool, shortcut: Bool, dictation: Bool = false, extrasFromStart: Bool = false) {
         reachesByShortcut = !hover && shortcut
         self.extrasFromStart = extrasFromStart
@@ -137,7 +141,22 @@ public struct TutorialGuide: Equatable, Sendable {
         // A replay may already have tags, so choosing one ticks the row from either stage.
         case .tagFiltered: change = (.hashtags, [.first, .second], .ticked)
         case .markedDone: change = (.done, [.first], .ticked)
-        case .keptOnScreen: change = (.tearOff, [.first], .ticked)
+        case .newStickyAtPointer(let id):
+            guard extrasLive, surface == .none, stage(.newStickyAtPointer) != .ticked else { return true }
+            floatingPractice = id
+            change = (.newStickyAtPointer, [.first], .second)
+        case .floatingStickyTyped(let id):
+            guard floatingPractice == id else { return true }
+            floatingPractice = nil
+            change = (.newStickyAtPointer, [.second], .ticked)
+        case .pinnedToScreen(let id):
+            guard extrasLive, stage(.pinToScreen) != .ticked else { return true }
+            pinnedPractice = id
+            change = (.pinToScreen, [.first], .second)
+        case .putAwayFromScreen(let id):
+            guard pinnedPractice == id else { return true }
+            pinnedPractice = nil
+            change = (.pinToScreen, [.second], .ticked)
         default: return false
         }
         guard extrasLive, let index = Extra.allCases.firstIndex(of: change.0),

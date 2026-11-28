@@ -45,8 +45,8 @@ final class OutStickyModel {
     var pressed = false
     /// The pointer is on the paper, the drop or the foot: it lifts and the foot shows.
     var pointedAt = false
-    /// The pointer is on the drop of a fresh sticky: an up arrow in place of the tick.
-    var pointerOnDrop = false
+    /// Reuses the panel's hit test so hover feedback and presses follow the same target.
+    var pointedPart: OutStickyWindowController.Part?
     /// The first-run hint shows beside a fresh sticky (`Preferences.dictationHints`).
     var showsHint = false
     /// Degrees of swing while carried.
@@ -410,10 +410,17 @@ struct OutStickyView: View {
                               // The drop shows only while dictating or fresh: after the save it is the tick, also while
                               // it shrinks away.
                               kept: !dictating, reduced: reduced,
-                              upArrow: fresh && model.pointerOnDrop, size: Theme.outDrop, barWidth: Theme.outBarWidth,
+                              upArrow: fresh && model.pointedPart == .drop, size: Theme.outDrop, barWidth: Theme.outBarWidth,
                               barGap: Theme.outBarGap, restHeights: Theme.outBarRest,
                               topHeight: Theme.outBarHigh, glyphSize: Theme.outGlyphSize, glyphWeight: Theme.outGlyphWeight,
                               ringInset: Theme.outRingInset, ringWidth: Theme.outRingWidth)
+                    .overlay {
+                        if model.pointedPart == .drop {
+                            Circle().fill(Theme.listeningInk.opacity(Theme.doneControlHoverFill))
+                                .padding(Theme.stickyButtonHighlightInset)
+                                .allowsHitTesting(false)
+                        }
+                    }
                     .transition(dropTransition)
             }
         }
@@ -425,35 +432,31 @@ struct OutStickyView: View {
 
     /// "Put away" leading and Done trailing, ink on paper.
     private var foot: some View {
-        let ink = Theme.ink(scheme).opacity(Theme.secondaryInk)
+        let inset = Theme.outPadding - Theme.stickyButtonTextInset
         return HStack(spacing: 0) {
-            // The arrow and its words, `outFootGlyphGap` apart, read as one item.
-            HStack(spacing: Theme.outFootGlyphGap) {
-                Image(systemName: Theme.outFootPutAwayGlyph)
-                    .font(.system(size: Theme.outFootGlyphSize, weight: Theme.outFootFontWeight))
-                Text("Put away")
-            }
-            .padding(.leading, Theme.outPadding)
-            .frame(width: layout.putAway.width, height: Theme.outFootHeight, alignment: .leading)
+            footControl(.putAway) { StickyScreenFootLabel(title: "Put away", symbol: Theme.outFootPutAwayGlyph) }
+                .padding(.leading, inset)
+                .frame(width: layout.putAway.width, alignment: .leading)
             if model.showsAdditionUndo {
-                Text("Undo").frame(width: layout.undo.width, height: Theme.outFootHeight)
+                footControl(.undoAddition) { Text("Undo").padding(.horizontal, Theme.stickyButtonTextInset) }
+                    .frame(width: layout.undo.width)
             }
-            // The circled tick and the word, as far in from the trailing edge as "Put away" is from the leading one
-            // (visual pass block 4: the owner's "proper inset from the edge so it reads as part of the card").
-            HStack(spacing: Theme.outFootGlyphGap) {
-                Image(systemName: Theme.doneGlyph)
-                    .font(.system(size: Theme.outFootGlyphSize, weight: Theme.outFootFontWeight))
-                Text("Done")
-            }
-            .padding(.trailing, Theme.outPadding)
-            .frame(width: layout.done.width, height: Theme.outFootHeight, alignment: .trailing)
-            .help("Mark as done and move to the Done pile")
+            footControl(.done) { StickyScreenFootLabel(title: "Done", symbol: Theme.doneGlyph) }
+                .padding(.trailing, inset)
+                .frame(width: layout.done.width, alignment: .trailing)
+                .help("Mark as done and move to the Done pile")
         }
         .font(.system(size: Theme.outFootFont, weight: Theme.outFootFontWeight))
-        .foregroundStyle(ink)
         .frame(height: Theme.outFootHeight)
         .transition(.opacity)
         .accessibilityHidden(true)
+    }
+
+    private func footControl<Label: View>(_ part: OutStickyWindowController.Part,
+                                         @ViewBuilder label: () -> Label) -> some View {
+        label()
+            .frame(height: Theme.outFootHeight)
+            .modifier(StickyButtonHighlight(ink: Theme.ink(scheme), pointed: model.pointedPart == part))
     }
 
     // MARK: The hint and the toast
@@ -501,7 +504,7 @@ struct OutStickyView: View {
     private var toast: some View {
         ZStack {
             if deleted {
-                UndoToast(kind: .markedDone, undo: actions.undo)
+                UndoToast(kind: .markedDone, pointed: model.pointedPart == .toast, undo: actions.undo)
                     .transition(.opacity)
             }
         }
@@ -510,5 +513,33 @@ struct OutStickyView: View {
         .animation(toastFade, value: deleted)
         .frame(width: layout.toast.width, height: layout.toast.height)
         .position(x: layout.toast.midX, y: layout.toast.midY)
+    }
+}
+
+/// The matching controls at the leading end of a board card and a floating sticky.
+struct StickyScreenFootLabel: View {
+    @Environment(\.layoutDirection) private var direction
+    let title: String?
+    let symbol: String
+    var titleScale: CGFloat = 1
+    var minimumTitleScale: CGFloat = 1
+
+    var body: some View {
+        // The arrow-plus-text ink carries a little more space at its leading edge than its trailing edge.
+        let shift = title != nil && [Theme.boardFootPinGlyph, Theme.outFootPutAwayGlyph].contains(symbol)
+            ? Theme.stickyArrowLabelShift : 0
+        return HStack(spacing: Theme.outFootGlyphGap) {
+            StickyControlGlyph(symbol: symbol, size: Theme.outFootGlyphSize, weight: Theme.outFootFontWeight)
+                .fixedSize()
+            if let title {
+                Text(title)
+                    .font(.system(size: Theme.outFootFont * titleScale, weight: Theme.outFootFontWeight))
+                    .lineLimit(1)
+                    .minimumScaleFactor(minimumTitleScale)
+            }
+        }
+        .fixedSize(horizontal: minimumTitleScale == 1, vertical: true)
+        .offset(x: direction == .rightToLeft ? shift : -shift)
+        .padding(.horizontal, Theme.stickyButtonTextInset)
     }
 }

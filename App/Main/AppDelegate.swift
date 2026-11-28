@@ -76,7 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         KeyboardShortcuts.onKeyDown(for: .dictate) { [weak dictation] in dictation?.keysDown() }
         KeyboardShortcuts.onKeyUp(for: .dictate) { [weak dictation] in dictation?.keysUp() }
         KeyboardShortcuts.onKeyDown(for: .newSticky) { [weak coordinator] in
-            coordinator?.newSticky()
+            coordinator?.newSticky(viaShortcut: true)
         }
         KeyboardShortcuts.onKeyDown(for: .pasteSticky) { [weak coordinator] in
             coordinator?.pasteSticky()

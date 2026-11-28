@@ -359,12 +359,15 @@ private struct Director {
     }
 
     /// The tutorial's More to try, light, dark and with Increase Contrast: the third step on screen; the six steps
-    /// just done (folded into "The basics", the four rows open, the login switch); Boards at its second stage with
-    /// Done ticked; all four ticked; the board closed with a row still to try; and a replay just started, the four
+    /// just done (folded into "The basics", the five rows open, the login switch); Boards at its second stage with
+    /// Done ticked; all five ticked; the board closed with a row still to try; and a replay just started, the five
     /// rows under the six steps. Then the part of Settings that holds Replay Tutorial. Drawn from the card's own view.
     private func tutorialStills() async {
         let six = Self.tutorialSix
-        let all: [TutorialGuide.Event] = [.boardMade, .boardOpened, .tagWritten, .tagFiltered, .markedDone, .keptOnScreen]
+        let note = UUID()
+        let all: [TutorialGuide.Event] = [.boardMade, .boardOpened, .tagWritten, .tagFiltered, .markedDone,
+                                          .pinnedToScreen(note), .putAwayFromScreen(note), .surface(.none),
+                                          .newStickyAtPointer(note), .floatingStickyTyped(note), .surface(.spread)]
         let pictures: [(String, Bool, [TutorialGuide.Event])] = [
             ("tutorial-core", false, [.surface(.spread), .focusBegan(new: true)]),
             ("tutorial-done", false, six),
@@ -709,7 +712,7 @@ private struct Director {
                     + "\(textBefore != nil && textBefore == textAfter)")
     }
 
-    /// 25. The tutorial's More to try: the sixth tick, the six rows folding into "The basics" and the four rows
+    /// 25. The tutorial's More to try: the sixth tick, the six rows folding into "The basics" and the five rows
     /// arriving with the login switch; then Done ticks. Then the same under Reduce Motion: the rows are replaced
     /// with no motion. The card is drawn in an invisible window of its own, in the screen's corner as the real one.
     private func tutorialScenes() async {
@@ -745,7 +748,7 @@ private struct Director {
                                                                (tick, { [model] in model.guide.handle(.markedDone) })]
             var scene = FilmScene(name: "25-tutorial-more\(suffix)", region: .crop(frame), duration: tick + 0.6,
                                   step: 0.05, actions: actions,
-                                  markers: [(0, "the sixth step: the basics fold, the four rows arrive"),
+                                  markers: [(0, "the sixth step: the basics fold, the five rows arrive"),
                                             (tick, "a sticky marked Done: its row ticks")],
                                   sheetOnly: true, scaleOverride: 1.5)
             scene.extraWindows = [panel]
@@ -1930,7 +1933,7 @@ private struct Director {
             await film(FilmScene(name: "20-mark-done\(suffix)", region: .crop(markArea), duration: 0.9, step: 0.03,
                                  actions: [(0, { [coordinator] in
                                      coordinator.checkSpreadModel?.footerTick =
-                                         (mark.uuidString, FlyingFooter(leading: "just now", glyphs: glyphs))
+                                         (mark.uuidString, FlyingFooter(glyphs: glyphs))
                                      coordinator.checkPerform(.markDone, on: mark.uuidString)
                                  })],
                                  markers: [(0, "click the tick"), (Motion.doneTickHold, "the card flies"),

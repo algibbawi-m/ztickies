@@ -175,8 +175,7 @@ enum ColoursCheck {
         }
         let side = model.layout.side
         func picture() -> Data? {
-            let view = CardHover(model: model, card: card, hovered: true, edited: { _ in Date(timeIntervalSince1970: 0) },
-                                 act: { _ in })
+            let view = CardHover(model: model, card: card, side: side, hovered: true, act: { _ in })
                 .frame(width: side, height: side)
             let renderer = ImageRenderer(content: view)
             renderer.scale = 2

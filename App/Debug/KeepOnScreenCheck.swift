@@ -98,6 +98,7 @@ enum KeepOnScreenCheck {
             return panel.isVisible && panel.isOnActiveSpace && panel.collectionBehavior == [.ignoresCycle, .fullScreenAuxiliary]
         }
         print("ZtickiesKeepOnScreenCheck PASS Keep on Screen makes one staying sticky and marks its card")
+        try await floatingFootHover(sticky.id, in: out)
 
         guard let actions = out.checkActions(sticky.id) else { throw Failure("missing floating actions") }
         actions.edit()
@@ -168,6 +169,43 @@ enum KeepOnScreenCheck {
         try expect(out.checkPanel(reopened.id) == nil, "marking Done on the board removes the floating sticky immediately")
         try await close(board)
         print("ZtickiesKeepOnScreenCheck PASS floating Done, Undo and Put away, and immediate removal when marked Done on the board")
+    }
+
+    private static func floatingFootHover(_ id: OutStickies.ID, in out: OutStickyController) async throws {
+        guard let panel = out.checkPanel(id), let model = out.checkModel(id) else { throw Failure("missing floating paper") }
+        let savedMotion = MotionTuning.shared.reduceMotionOverride
+        MotionTuning.shared.reduceMotionOverride = true
+        out.checkHoldsPointer = true
+        defer {
+            out.checkHoldsPointer = false
+            MotionTuning.shared.reduceMotionOverride = savedMotion
+        }
+        func move(to rect: CGRect) async throws {
+            out.checkPointerMoved(CGPoint(x: panel.frame.minX + rect.midX, y: panel.frame.maxY - rect.midY))
+            // Capture the installed view after it gets a display turn for the pointer change.
+            try await Task.sleep(for: .milliseconds(140))
+        }
+        func pixels() throws -> Data {
+            guard let data = out.checkPicture(id)?.tiffRepresentation else {
+                throw Failure("could not render the floating paper")
+            }
+            return data
+        }
+        try await move(to: model.layout.paper)
+        try expect(model.pointedAt && model.showsFoot, "pointing at the floating paper reveals its foot")
+        // The paper's Reduce Motion edge fades in when the foot first opens. Compare settled pixels.
+        try await Task.sleep(for: .seconds(Motion.seconds(Motion.dictationReducedFade)))
+        let idle = try pixels()
+        var pictures = Set([idle])
+        for (part, rect) in [(OutStickyWindowController.Part.putAway, model.layout.putAway), (.done, model.layout.done)] {
+            try await move(to: rect)
+            try expect(model.pointedPart == part, "the pointer did not reach the floating \(part) control")
+            try expect(pictures.insert(try pixels()).inserted, "the floating \(part) control did not draw its own highlight")
+        }
+        try await move(to: model.layout.paper)
+        try expect(model.pointedPart == .paper, "the pointer did not return to the paper")
+        try expect(try pixels() == idle, "the floating foot did not return to its resting appearance")
+        print("ZtickiesKeepOnScreenCheck PASS the pointer highlights Put away and Done separately on the floating paper")
     }
 
     private static func floatingKey(_ text: String, code: UInt16, modifiers: NSEvent.ModifierFlags, to panel: NSPanel) throws {

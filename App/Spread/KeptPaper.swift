@@ -20,6 +20,7 @@ struct KeepRequest {
     let scale: CGFloat
     /// Let go over the glass: the quicker change, on `keptPaperTear`. False: from the card's menu.
     let tearOff: Bool
+    let showsPutAway: Bool
 }
 
 /// One kept sticky's picture on the board.
@@ -31,6 +32,7 @@ struct KeptPaper: Identifiable, Equatable {
     let fromRotation: Double
     let fromScale: CGFloat
     let tearOff: Bool
+    let showsPutAway: Bool
     /// The floating paper, in the spread window's coordinates, its tilt and its words.
     var paper: CGRect
     var tilt: Double
@@ -46,15 +48,21 @@ struct KeptPaper: Identifiable, Equatable {
     /// The view is made again, at its end, when a click or key settles it.
     var id: String { "\(run)\(settled ? "-settled" : "")" }
 
+    var frameWithFoot: CGRect {
+        guard showsPutAway else { return paper }
+        return CGRect(x: paper.minX, y: paper.minY, width: paper.width, height: paper.height + Theme.outFootHeight)
+    }
+
     static func == (a: KeptPaper, b: KeptPaper) -> Bool {
-        a.run == b.run && a.paper == b.paper && a.tilt == b.tilt && a.text == b.text && a.settled == b.settled
+        a.run == b.run && a.paper == b.paper && a.tilt == b.tilt && a.text == b.text
+            && a.settled == b.settled && a.arrived == b.arrived
     }
 }
 
 extension SpreadModel {
     /// Keep on Screen is about to place the floating paper of the card at `index`: its picture starts as the card is
     /// drawn now, carried or in its place.
-    func requestKeptPaper(index: Int) {
+    func requestKeptPaper(index: Int, showsPutAway: Bool) {
         guard cards.indices.contains(index) else { return }
         let card = cards[index]
         placedKeep = nil
@@ -67,7 +75,7 @@ extension SpreadModel {
             keepRequest = KeepRequest(card: card, side: layout.side,
                                       centre: CGPoint(x: middle.x + (swung.x - middle.x) * scale,
                                                       y: middle.y + (swung.y - middle.y) * scale),
-                                      rotation: card.tilt + carry.swing, scale: scale, tearOff: true)
+                                      rotation: card.tilt + carry.swing, scale: scale, tearOff: true, showsPutAway: false)
             return
         }
         let place = self.place(of: index)
@@ -78,7 +86,7 @@ extension SpreadModel {
         let lifted = mark(of: card.id).hovered && !reduced
         if lifted { centre.y -= Theme.hoverRise }
         keepRequest = KeepRequest(card: card, side: layout.side, centre: centre, rotation: card.tilt,
-                                  scale: lifted ? Theme.hoverScale : 1, tearOff: false)
+                                  scale: lifted ? Theme.hoverScale : 1, tearOff: false, showsPutAway: showsPutAway)
     }
 
     /// The floating paper of `cardID` is at `frame` (the spread window's coordinates). Meets a waiting request with
@@ -92,6 +100,7 @@ extension SpreadModel {
             let run = keptPaperRun
             let paper = KeptPaper(run: run, card: request.card, side: request.side, fromCentre: request.centre,
                                   fromRotation: request.rotation, fromScale: request.scale, tearOff: request.tearOff,
+                                  showsPutAway: request.showsPutAway,
                                   paper: frame, tilt: tilt, text: text, reduced: reduced, skipped: !visible)
             var instant = Transaction()
             instant.disablesAnimations = true
@@ -129,7 +138,7 @@ extension SpreadModel {
 /// A kept sticky's picture: the card's own face, giving way to the floating paper's face (the paper, and its words as
 /// the floating sticky sets them) while its frame, corner radius, turn and size change into the paper's. Reduce
 /// Motion, or a paper on no part of this window: the card's picture fades out where it was while the paper fades in
-/// at its place. It takes no click: a click acts on the board under it, as on the glass.
+/// at its place. The pinned paper's Put away button acts on the real sticky under the board.
 struct KeptPaperView: View {
     @Environment(\.colorScheme) private var scheme
     let paper: KeptPaper
@@ -138,39 +147,46 @@ struct KeptPaperView: View {
     /// The board's backdrop: the picture fades with it when the board closes.
     let shown: Bool
     let scale: CGFloat
+    let putAway: () -> Void
     @State private var arrived: Bool
 
-    init(paper: KeptPaper, text: String, shown: Bool, scale: CGFloat) {
+    init(paper: KeptPaper, text: String, shown: Bool, scale: CGFloat, putAway: @escaping () -> Void) {
         self.paper = paper
         self.text = text
         self.shown = shown
         self.scale = scale
+        self.putAway = putAway
         _arrived = State(initialValue: paper.settled)
     }
 
     var body: some View {
         let travels = !paper.reduced && !paper.skipped
         ZStack(alignment: .topLeading) {
-            if travels {
-                changing
-            } else {
-                if !paper.skipped {
-                    face(size: paper.paper.size, radius: paperRadius, lifted: false)
-                        .rotationEffect(.degrees(paper.tilt))
-                        .position(KeptPaperGeometry.hangingCentre(paper.paper, degrees: paper.tilt))
-                        .opacity(arrived ? 1 : 0)
+            ZStack(alignment: .topLeading) {
+                if travels {
+                    changing
+                } else {
+                    if !paper.skipped {
+                        face(size: paper.frameWithFoot.size, radius: paperRadius, lifted: false)
+                            .rotationEffect(.degrees(paper.tilt))
+                            .position(KeptPaperGeometry.hangingCentre(paper.frameWithFoot, degrees: paper.tilt))
+                            .opacity(arrived ? 1 : 0)
+                    }
+                    cardPicture(width: paper.side)
+                        .rotationEffect(.degrees(paper.fromRotation))
+                        .scaleEffect(paper.fromScale)
+                        .position(paper.fromCentre)
+                        .opacity(arrived ? 0 : 1)
                 }
-                cardPicture(width: paper.side)
-                    .rotationEffect(.degrees(paper.fromRotation))
-                    .scaleEffect(paper.fromScale)
-                    .position(paper.fromCentre)
-                    .opacity(arrived ? 0 : 1)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            if paper.showsPutAway && !paper.skipped && (paper.arrived || paper.settled) && shown {
+                putAwayButton
             }
         }
         .animation(travels ? nil : Motion.linear(Motion.keptPaperReducedFade), value: arrived)
         .opacity(shown ? 1 : 0)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
         .transition(.identity)
         .onAppear { if !arrived { arrived = true } }
     }
@@ -179,7 +195,7 @@ struct KeptPaperView: View {
     /// then the paper's words fade in.
     private var changing: some View {
         let spring = Motion.spring(paper.tearOff ? Motion.keptPaperTear : Motion.keptPaperMenu)
-        let size = arrived ? paper.paper.size : CGSize(width: paper.side, height: paper.side)
+        let size = arrived ? paper.frameWithFoot.size : CGSize(width: paper.side, height: paper.side)
         let radius = arrived ? paperRadius : Theme.cardRadius(side: paper.side)
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         // Visual pass, design review: the two faces never show their words together. The card's face fades out
@@ -198,7 +214,7 @@ struct KeptPaperView: View {
             }
             .rotationEffect(.degrees(arrived ? paper.tilt : paper.fromRotation))
             .scaleEffect(arrived ? 1 : paper.fromScale)
-            .position(arrived ? KeptPaperGeometry.hangingCentre(paper.paper, degrees: paper.tilt) : paper.fromCentre)
+            .position(arrived ? KeptPaperGeometry.hangingCentre(paper.frameWithFoot, degrees: paper.tilt) : paper.fromCentre)
             .animation(spring, value: arrived)
             // The paper measured its words a moment later: the picture follows it on the same spring.
             .animation(spring, value: paper.paper)
@@ -206,7 +222,24 @@ struct KeptPaperView: View {
 
     /// The floating paper's corner, from its height.
     private var paperRadius: CGFloat {
-        OutStickyGeometry.radius(height: paper.paper.height, metrics: Theme.outStickyMetrics)
+        OutStickyGeometry.radius(height: paper.frameWithFoot.height, metrics: Theme.outStickyMetrics)
+    }
+
+    private var putAwayButton: some View {
+        let frame = paper.frameWithFoot
+        return Button(action: putAway) {
+            StickyScreenFootLabel(title: "Put away", symbol: Theme.outFootPutAwayGlyph)
+                .frame(height: Theme.outFootHeight)
+                .modifier(StickyButtonHighlight(ink: Theme.ink(scheme)))
+                .padding(.horizontal, Theme.outPadding - Theme.stickyButtonTextInset)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Put away")
+        .accessibilityHint(paper.card.title)
+        .frame(width: frame.width, height: frame.height, alignment: .bottomLeading)
+        .rotationEffect(.degrees(paper.tilt))
+        .position(KeptPaperGeometry.hangingCentre(frame, degrees: paper.tilt))
     }
 
     /// The card's picture, at `width` for its paper, with its baked shadow round it.

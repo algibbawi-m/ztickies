@@ -106,11 +106,15 @@ final class OutStickyController: NSObject {
             return finishEditing(yieldKeyboard: false)
         }
         coordinator?.floatingRecognitionInFlight = { [weak self] in self?.caretRecognitionInFlight?() == true }
-        coordinator?.onNewFloatingSticky = { [weak self] point, screen in
-            self?.makeNewSticky(at: point, on: screen)
+        coordinator?.onNewFloatingSticky = { [weak self] point, screen, viaShortcut in
+            self?.makeNewSticky(at: point, on: screen, viaShortcut: viaShortcut)
         }
         coordinator?.onKeepOnScreen = { [weak self] note, anchor, screen in
             self?.bringOut(note, from: anchor, on: screen)
+        }
+        coordinator?.onPutAwayFromScreen = { [weak self] note in
+            guard let self, let sticky = rule.stickies.first(where: { $0.note == note && $0.phase == .staying }) else { return }
+            putAway(sticky.id)
         }
         // DictationController handles sleep and lock: it saves the words already shown
         // before ending the editor and putting fresh floating papers away.
@@ -173,12 +177,14 @@ final class OutStickyController: NSObject {
     }
 
     /// The shortcut counts as an intentional edit, so the paper starts out with its editor open.
-    private func makeNewSticky(at point: CGPoint, on screen: NSScreen) {
+    private func makeNewSticky(at point: CGPoint, on screen: NSScreen, viaShortcut: Bool) {
         guard let coordinator, finishEditing(), let note = coordinator.newFloatingDraft() else { return }
         finishFlights()
         let id = bringOut(note, at: Self.birthPlacement(at: point, on: screen), on: screen)
         edit(id, at: nil)
-        if editingID != id {
+        if editingID == id {
+            if viaShortcut { coordinator.tutorial.handle(.newStickyAtPointer(note.id)) }
+        } else {
             coordinator.discardBlankFloatingDraft(note.id)
             noteChanged(note.id)
         }
@@ -445,7 +451,7 @@ final class OutStickyController: NSObject {
         model.session = nil
         model.lingering = true
         model.pointedAt = false
-        model.pointerOnDrop = false
+        model.pointedPart = nil
         window.relayout()
         window.panel.ignoresMouseEvents = true
         lingering.append((window, screen))
@@ -585,6 +591,10 @@ final class OutStickyController: NSObject {
                 guard let self, let document, let editor, document.textView === editor else { return }
                 clearAdditionUndo(id)
                 document.changed(words)
+                if let tutorial = coordinator?.tutorial, tutorial.isRunning,
+                   !words.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    tutorial.handle(.floatingStickyTyped(document.id))
+                }
             }
         }
     }
@@ -634,7 +644,11 @@ final class OutStickyController: NSObject {
 
     private func putAway(_ id: ID) {
         guard editingID != id || finishEditing() else { return }
-        perform(rule.putAway(id))
+        let note = rule.stickies.first { $0.id == id }?.note
+        let actions = rule.putAway(id)
+        guard !actions.isEmpty else { return }
+        perform(actions)
+        if let note { coordinator?.tutorial.handle(.putAwayFromScreen(note)) }
     }
 
     private func markStickyDone(_ id: ID) {
@@ -733,10 +747,10 @@ final class OutStickyController: NSObject {
         #endif
         for (id, window) in windows {
             let model = window.model
-            let pointed = on?.id == id && Self.isOut(model.phase)
+            let part = on?.id == id ? on?.part : nil
+            let pointed = part != nil && Self.isOut(model.phase)
             if model.pointedAt != pointed { model.pointedAt = pointed }
-            let onDrop = pointed && model.phase == .fresh && on?.part == .drop
-            if model.pointerOnDrop != onDrop { model.pointerOnDrop = onDrop }
+            if model.pointedPart != part { model.pointedPart = part }
             window.relayout()
             let takes = held?.id == id || on?.id == id
             if window.panel.ignoresMouseEvents == takes { window.panel.ignoresMouseEvents = !takes }
@@ -805,7 +819,7 @@ final class OutStickyController: NSObject {
                 onDropCancel?()
             }
         case .putAway:
-            perform(rule.putAway(id))
+            putAway(id)
         case .undoAddition:
             undoAddition(id)
         case .done:
@@ -837,10 +851,7 @@ final class OutStickyController: NSObject {
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.addItem(MenuAction.item("Mark Done") { [weak self] in self?.markStickyDone(id) })
-        menu.addItem(MenuAction.item("Put Away") { [weak self] in
-            guard let self else { return }
-            perform(rule.putAway(id))
-        })
+        menu.addItem(MenuAction.item("Put Away") { [weak self] in self?.putAway(id) })
         menu.addItem(MenuAction.item("Open in Stickies") { [weak self] in
             guard let self, let note = rule.stickies.first(where: { $0.id == id })?.note else { return }
             coordinator?.openSticky(note)
@@ -1345,6 +1356,7 @@ final class OutStickyController: NSObject {
     var checkStickies: [OutStickies.Sticky] { rule.stickies }
     func checkModel(_ id: ID) -> OutStickyModel? { windows[id]?.model }
     func checkPanel(_ id: ID) -> OutStickyPanel? { windows[id]?.panel }
+    func checkPicture(_ id: ID) -> NSImage? { windows[id]?.picture() }
     func checkFormatBar(_ id: ID) -> NSPanel? { windows[id]?.checkFormatBar }
     func checkFormatBarFrame(_ id: ID) -> CGRect? { windows[id]?.formatBarFrame }
     /// The lean the rule gives the top of `screen` for this sticky now (round 4).

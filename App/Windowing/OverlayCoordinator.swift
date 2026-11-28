@@ -8,7 +8,7 @@ final class OverlayCoordinator: NSObject {
     var onShow: (() -> Void)?
     /// A dirty floating editor must finish before a board editor can take the same note.
     var finishFloatingEditor: (() -> Bool)?
-    var onNewFloatingSticky: ((CGPoint, NSScreen) -> Void)?
+    var onNewFloatingSticky: ((CGPoint, NSScreen, Bool) -> Void)?
     var floatingRecognitionInFlight: (() -> Bool)?
     /// At quit, a running dictation ends as at sleep and saves its words so far. False: that save failed.
     var endDictationForTermination: (() -> Bool)?
@@ -22,6 +22,7 @@ final class OverlayCoordinator: NSObject {
     /// "Export" on a sticky.
     var onExport: ((UUID, ExportFormat) -> Void)?
     var onKeepOnScreen: ((Note, KeepOnScreenAnchor, NSScreen) -> Void)?
+    var onPutAwayFromScreen: ((UUID) -> Void)?
     var onTutorialEnded: (() -> Void)?
     private var wasOpen = false
     let tutorial = TutorialController()
@@ -262,8 +263,9 @@ final class OverlayCoordinator: NSObject {
         spread.onExport = { [weak self] in self?.onExport?($0, $1) }
         spread.onKeepOnScreen = { [weak self] in
             self?.onKeepOnScreen?($0, $1, $2)
-            self?.tutorial.handle(.keptOnScreen)
         }
+        spread.onPinnedToScreen = { [weak self] in self?.tutorial.handle(.pinnedToScreen($0)) }
+        spread.onPutAwayFromScreen = { [weak self] in self?.onPutAwayFromScreen?($0) }
         // The tutorial's "More to try" only listens: these change nothing the spread does.
         spread.onMarkedDone = { [weak self] in self?.tutorial.handle(.markedDone) }
         spread.onTagFiltered = { [weak self] in self?.tutorial.handle(.tagFiltered) }
@@ -368,7 +370,7 @@ final class OverlayCoordinator: NSObject {
     }
 
     /// A blank sticky ready to type in, on the open board or at the pointer.
-    func newSticky() {
+    func newSticky(viaShortcut: Bool = false) {
         if isBoardOpen {
             open(.new)
             return
@@ -377,7 +379,7 @@ final class OverlayCoordinator: NSObject {
         guard drafts != nil, let screen = ScreenResolver.pointerScreen(at: pointer),
               mayShow(on: ScreenResolver.id(of: screen)) else { return }
         if phase != .idle { close() }
-        onNewFloatingSticky?(pointer, screen)
+        onNewFloatingSticky?(pointer, screen, viaShortcut)
     }
 
     /// The paste shortcut: what the clipboard holds becomes a new sticky, shown open in the spread.
